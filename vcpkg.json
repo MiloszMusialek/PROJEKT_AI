@@ -2,5 +2,5 @@
   "name": "projekt-ai",
   "version-string": "0.1.0",
   "builtin-baseline": "fda344a5029cff58b0928d7e35a6d29004421a7d",
-  "dependencies": ["catch2", "stb"]
+  "dependencies": ["catch2", "nlohmann-json", "stb"]
 }

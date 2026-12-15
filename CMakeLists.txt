@@ -12,17 +12,43 @@ find_package(Stb REQUIRED)
 
 add_library(iso_core STATIC
   src/core/color.cpp
+  src/core/cutout.cpp
   src/core/image.cpp
   src/core/pixelizer.cpp
   src/core/projection.cpp
   src/core/scaling.cpp
+  src/core/straighten.cpp
   src/core/tiles.cpp)
 target_include_directories(iso_core PUBLIC src PRIVATE ${Stb_INCLUDE_DIR})
+
+# The AI side. ONNX Runtime is the official Windows package, unpacked into runtime/.
+find_package(nlohmann_json CONFIG REQUIRED)
+file(GLOB ORT_DIR "${CMAKE_SOURCE_DIR}/runtime/onnxruntime/onnxruntime-win-x64-*")
+if(NOT ORT_DIR)
+  message(FATAL_ERROR "Unpack the ONNX Runtime win-x64 release into runtime/onnxruntime.")
+endif()
+add_library(iso_pipeline STATIC
+  src/pipeline/background.cpp
+  src/pipeline/building.cpp
+  src/pipeline/image_model.cpp
+  src/pipeline/settings.cpp)
+target_include_directories(iso_pipeline SYSTEM PRIVATE ${ORT_DIR}/include)
+target_link_libraries(iso_pipeline
+  PUBLIC iso_core
+  PRIVATE nlohmann_json::nlohmann_json ${ORT_DIR}/lib/onnxruntime.lib)
+
+# Windows ships an older onnxruntime.dll, so ours has to sit next to each program.
+function(copy_onnxruntime target)
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${ORT_DIR}/lib/onnxruntime.dll $<TARGET_FILE_DIR:${target}>)
+endfunction()
 
 # utf8.manifest makes Windows treat narrow paths as UTF-8, so folders such as
 # C:\Users\Miłosz open correctly. Every executable needs it.
 add_executable(isotool src/tool/main.cpp cmake/utf8.manifest)
-target_link_libraries(isotool PRIVATE iso_core)
+target_link_libraries(isotool PRIVATE iso_pipeline)
+copy_onnxruntime(isotool)
 
 include(CTest)
 if(BUILD_TESTING)

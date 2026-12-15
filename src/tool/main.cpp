@@ -6,7 +6,9 @@
 #include "core/pixelizer.hpp"
 #include "core/projection.hpp"
 #include "core/scaling.hpp"
+#include "core/straighten.hpp"
 #include "core/tiles.hpp"
+#include "pipeline/building.hpp"
 
 namespace {
 
@@ -15,6 +17,10 @@ int usage() {
                  "isotool facade <front view> <out.png> <left|right> <door height px> "
                  "<reference size> <door size>\n"
                  "isotool sprite <transparent image> <out.png> <height px> <colours>\n"
+                 "isotool building <front view> <out.png> <door x> <door y> <door width> <door height> "
+                 "<reference size> <door size> <depth> <left|right> [tile width]\n"
+                 "isotool straighten <image> <out.png> [side] [vertical]\n"
+                 "isotool ground <transparent image>\n"
                  "isotool restore <art> <original> <out.png> <radius px> <texture 0-1>\n";
     return 2;
 }
@@ -49,6 +55,43 @@ int main(int argc, char** argv) {
             const int width = std::max(1, source.width() * height / source.height());
             iso::savePng(iso::pixelize(source, width, height, {std::stoi(argv[5]), 3}), argv[3]);
             std::cout << width << "x" << height << "\n";
+            return 0;
+        }
+        if (command == "building" && (argc == 12 || argc == 13)) {
+            iso::BuildingRequest request;
+            request.front = iso::loadImage(argv[2]);
+            request.door = {std::stoi(argv[4]), std::stoi(argv[5]), std::stoi(argv[6]), std::stoi(argv[7])};
+            request.referenceSize = std::stoi(argv[8]);
+            request.doorSize = std::stod(argv[9]);
+            request.depth = std::stod(argv[10]);
+            request.facing = std::string(argv[11]) == "right" ? iso::Facing::Right : iso::Facing::Left;
+            if (argc == 13) request.tileWidth = std::stoi(argv[12]);
+            iso::Job job;
+            job.report = [](const std::string& step, double f) {
+                std::cout << static_cast<int>(f * 100) << "% " << step << std::endl;
+            };
+            const iso::BuildingResult result = iso::generateBuilding(iso::loadSettings(), request, job);
+            iso::savePng(result.sprite, argv[3]);
+            std::cout << result.sprite.width() << "x" << result.sprite.height() << ", ground corner "
+                      << result.groundCorner << ", depth " << result.depth << " of "
+                      << static_cast<double>(result.plan.sideWidth) / result.plan.frontWidth << ", front "
+                      << result.plan.frontWidth << " px, anchor " << result.anchorX << "," << result.anchorY
+                      << (result.warning.empty() ? "" : "\nWarning: " + result.warning) << "\n";
+            return 0;
+        }
+        if (command == "straighten" && argc >= 4 && argc <= 6) {
+            iso::EdgeStretch stretch;
+            if (argc > 4) stretch.side = std::stod(argv[4]);
+            if (argc > 5) stretch.vertical = std::stod(argv[5]);
+            iso::savePng(iso::straighten(iso::loadImage(argv[2]), stretch), argv[3]);
+            return 0;
+        }
+        if (command == "ground" && argc == 3) {
+            const iso::Image cutout = iso::loadImage(argv[2]);
+            const iso::GroundFit fit = iso::measureGround(cutout);
+            std::cout << "left " << fit.left << " right " << fit.right << " corner " << fit.corner()
+                      << " front " << fit.frontWidth << " side " << fit.sideWidth << " wall "
+                      << iso::measureWallHeight(cutout, fit) << "\n";
             return 0;
         }
         if (command == "restore" && argc == 7) {

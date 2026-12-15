@@ -2,6 +2,8 @@
 /out/
 /models/
 /references/
+/settings.json
+/projects/
 /runtime/
 /vcpkg_installed/
 /.vs/

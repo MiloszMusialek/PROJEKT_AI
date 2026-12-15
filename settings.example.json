@@ -1,0 +1,9 @@
+{
+  "runtime": "runtime/sdcpp/sd-cli.exe",
+  "model": "C:/path/to/qwen-image-edit-2511-Q4_K_M.gguf",
+  "textEncoder": "C:/path/to/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+  "vae": "C:/path/to/qwen_image_vae.safetensors",
+  "fastLora": "C:/path/to/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+  "anglesLora": "C:/path/to/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+  "backgroundModel": "models/birefnet/birefnet_lite.onnx"
+}

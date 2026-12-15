@@ -8,9 +8,11 @@
 #include <tuple>
 #include <vector>
 
+#include "core/cutout.hpp"
 #include "core/pixelizer.hpp"
 #include "core/projection.hpp"
 #include "core/scaling.hpp"
+#include "core/straighten.hpp"
 #include "core/tiles.hpp"
 
 using namespace iso;
@@ -165,4 +167,54 @@ TEST_CASE("images load and save under non-English folder names") {
     savePng(image, path);
     CHECK(loadImage(path).pixels() == image.pixels());
     std::filesystem::remove_all(folder);
+}
+
+namespace {
+
+// A box with striped walls. The slopes are those of its ground and roof lines.
+Image drawBox(double groundSlope, double roofSlope) {
+    Image image(700, 800, {200, 200, 200, 255});
+    const int corner = 400, front = 250, side = 170, ground = 720, height = 380;
+    for (int x = corner - front; x < corner + side; ++x) {
+        const double away = std::abs(x - corner);
+        const bool left = x < corner;
+        const double low = ground - groundSlope * away, high = ground - height - roofSlope * away;
+        for (int y = 0; y < image.height(); ++y) {
+            if (y > low || y < high) continue;
+            const int band = static_cast<int>((low - y) / (low - high) * 12);
+            const int column = static_cast<int>(away) / 30;
+            const int shade = (band % 2 ? 30 : 0) + (column % 2 ? 25 : 0);
+            image.at(x, y) = left ? Rgba{static_cast<std::uint8_t>(200 - shade), 90, 60, 255}
+                                  : Rgba{static_cast<std::uint8_t>(110 - shade), 50, 40, 255};
+        }
+    }
+    return image;
+}
+
+}  // namespace
+
+TEST_CASE("ground angles are measured from the sprite") {
+    const GroundFit fit = measureGround(removePlainBackground(drawBox(0.5, 0.5)));
+    CHECK(fit.corner() == Catch::Approx(kGroundCorner).margin(0.6));
+    CHECK(fit.frontWidth == Catch::Approx(250).margin(3));
+    CHECK(fit.sideWidth == Catch::Approx(170).margin(3));
+}
+
+TEST_CASE("straightening removes perspective at the ground") {
+    const Image image = drawBox(0.64, 0.42);
+    CHECK(measureGround(removePlainBackground(image)).corner() < 116);
+    const GroundFit fit = measureGround(removePlainBackground(straighten(image)));
+    CHECK(fit.corner() == Catch::Approx(kGroundCorner).margin(2.5));
+}
+
+TEST_CASE("cut-outs keep the subject and drop loose parts") {
+    Image image(60, 60, {200, 200, 200, 255});
+    for (int y = 20; y < 40; ++y)
+        for (int x = 20; x < 45; ++x) image.at(x, y) = {20, 30, 40, 255};
+    image.at(5, 5) = {0, 0, 0, 255};
+    Image cut = removePlainBackground(image);
+    keepLargestPart(cut);
+    const Box box = contentBox(cut);
+    CHECK((box.x == 20 && box.y == 20 && box.width == 25 && box.height == 20));
+    CHECK(mirrored(mirrored(cut)).pixels() == cut.pixels());
 }
