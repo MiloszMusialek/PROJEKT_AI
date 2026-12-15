@@ -1,6 +1,7 @@
 #include "core/pixelizer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -169,11 +170,16 @@ Image restoreColors(const Image& art, const Image& original, int radius, double 
             const bool both = original.at(x, y).a >= kSolid;
             const Oklab there = both ? toOklab(original.at(x, y)) : here;
             const float hv[3] = {here.l, here.a, here.b}, tv[3] = {there.l, there.a, there.b};
+            // White and grey stay neutral when they are neutral in both pictures. Otherwise a
+            // strongly coloured neighbour, such as a red stripe, would tint them.
+            const double colorful = std::max(std::hypot(here.a, here.b), std::hypot(there.a, there.b));
+            const double tint = std::min(1.0, colorful / 0.06);
             float result[3];
             for (int i = 0; i < 3; ++i) {
                 const double from = mean(&Sum::art, i), to = mean(&Sum::original, i);
+                const double shift = (to - from) * (i == 0 ? 1.0 : tint);
                 const double detail = both ? texture * (tv[i] - to) : 0.0;
-                result[i] = static_cast<float>(to + (hv[i] - from) + detail);
+                result[i] = static_cast<float>(hv[i] + shift + detail);
             }
             const std::uint8_t alpha = art.at(x, y).a;
             out.at(x, y) = fromOklab({result[0], result[1], result[2]});
@@ -181,6 +187,35 @@ Image restoreColors(const Image& art, const Image& original, int radius, double 
         }
     }
     return out;
+}
+
+void makeCrisp(Image& image) {
+    const Image before = image;
+    const auto solid = [&](int x, int y) {
+        return x >= 0 && y >= 0 && x < before.width() && y < before.height() && before.at(x, y).a >= kSolid;
+    };
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+            if (!solid(x, y)) continue;
+            Oklab here = toOklab(before.at(x, y));
+            double sum = 0;
+            int count = 0;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if ((dx || dy) && solid(x + dx, y + dy)) {
+                        sum += toOklab(before.at(x + dx, y + dy)).l;
+                        ++count;
+                    }
+            double light = here.l;
+            if (count) light += 1.3 * (here.l - sum / count);
+            const bool outside = !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1);
+            if (outside) light = std::min(light, 0.45 * here.l + 0.02);
+            here.l = static_cast<float>(std::clamp(light, 0.05, 0.98));
+            here.a *= 1.15f;
+            here.b *= 1.15f;
+            image.at(x, y) = fromOklab(here);
+            image.at(x, y).a = before.at(x, y).a;
+        }
 }
 
 Image pixelize(const Image& source, int width, int height, const std::vector<Rgba>& palette,
@@ -192,8 +227,11 @@ Image pixelize(const Image& source, int width, int height, const std::vector<Rgb
 }
 
 Image pixelize(const Image& source, int width, int height, const PixelizeOptions& options) {
-    const Image small = resizeArea(source, width, height);
-    return pixelize(source, width, height, buildPalette(small, options.colors), options.minSpeck);
+    Image small = resizeArea(source, width, height);
+    if (options.crisp) makeCrisp(small);
+    applyPalette(small, buildPalette(small, options.colors));
+    removeSpecks(small, options.minSpeck);
+    return small;
 }
 
 }  // namespace iso

@@ -56,7 +56,7 @@ Fonts applyTheme() {
     return fonts;
 }
 
-Texture::Texture(SDL_Renderer* renderer, const Image& image, bool crisp)
+Texture::Texture(SDL_Renderer* renderer, const Image& image)
     : texture_(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, image.width(),
                                  image.height())),
       width_(image.width()),
@@ -64,7 +64,13 @@ Texture::Texture(SDL_Renderer* renderer, const Image& image, bool crisp)
     if (!texture_) return;
     SDL_UpdateTexture(texture_.get(), nullptr, image.pixels().data(), image.width() * 4);
     SDL_SetTextureBlendMode(texture_.get(), SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(texture_.get(), crisp ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+}
+
+void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels) {
+    const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+    if (hardPixels) draw->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+    draw->AddImage(texture.id(), from, to);
+    if (hardPixels) draw->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
 }
 
 Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool crisp) {
@@ -74,10 +80,8 @@ Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 
     if (crisp && scale > 1) scale = std::floor(scale);
     if (scale <= 0) return {};
     // Skipping pixels makes shrunken art look jagged, so only enlarge with hard edges.
-    SDL_SetTextureScaleMode(reinterpret_cast<SDL_Texture*>(texture.id()),
-                            crisp && scale >= 1 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     const ImVec2 origin{std::floor((from.x + to.x - w * scale) / 2), std::floor((from.y + to.y - h * scale) / 2)};
-    draw->AddImage(texture.id(), origin, {origin.x + w * scale, origin.y + h * scale});
+    drawImage(draw, texture, origin, {origin.x + w * scale, origin.y + h * scale}, crisp && scale >= 1);
     return {origin, scale};
 }
 

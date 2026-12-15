@@ -79,7 +79,8 @@ void App::frame() {
     switch (screen_) {
         case Screen::Start: startScreen(); break;
         case Screen::Library: libraryScreen(); break;
-        case Screen::Building: buildingScreen(); break;
+        case Screen::Building:
+        case Screen::Object: generatedScreen(); break;
         case Screen::Tile: tileScreen(); break;
     }
     popups();
@@ -173,7 +174,7 @@ ui::Texture& App::thumbnail(const Sprite& sprite) {
     if (it != thumbnails_.end()) return it->second;
     ui::Texture texture;
     try {
-        texture = ui::Texture(renderer_, loadImage(project_->spritePath(sprite).string()), true);
+        texture = ui::Texture(renderer_, loadImage(project_->spritePath(sprite).string()));
     } catch (const std::exception&) {
         // Drawn as "missing" in the library.
     }
@@ -213,10 +214,9 @@ void App::libraryScreen() {
     ImGui::SameLine();
     if (ui::primaryButton("Create ground tile")) beginCreate(Screen::Tile);
     ImGui::SameLine();
-    ui::button("Create character", {0, 0}, false);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Not available yet");
+    if (ui::primaryButton("Create world object")) beginCreate(Screen::Object);
     ImGui::SameLine();
-    ui::button("Create world object", {0, 0}, false);
+    ui::button("Create character", {0, 0}, false);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Not available yet");
     ImGui::Dummy({0, 6});
 
@@ -247,7 +247,7 @@ void App::libraryScreen() {
         draw->PopClipRect();
         ImGui::PopID();
     }
-    if (shown == 0) ui::muted(filter_ ? "Nothing here yet." : "No sprites yet. Create a building or a ground tile to start.");
+    if (shown == 0) ui::muted(filter_ ? "Nothing here yet." : "No sprites yet. Create a building, world object or ground tile to start.");
     ImGui::EndChild();
     if (detail) {
         ImGui::SameLine(0, 20);
@@ -350,7 +350,7 @@ void App::picked(Pick what, const std::string& path) {
 }
 
 void App::dropFile(const std::string& path) {
-    if (screen_ == Screen::Building || screen_ == Screen::Tile) loadReference(path);
+    if (screen_ != Screen::Start && screen_ != Screen::Library) loadReference(path);
 }
 
 }  // namespace iso

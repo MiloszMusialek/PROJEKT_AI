@@ -269,3 +269,37 @@ TEST_CASE("levelling makes the ground lines exact") {
     CHECK(fit.left == Catch::Approx(26.565).margin(0.3));
     CHECK(fit.right == Catch::Approx(26.565).margin(0.3));
 }
+
+TEST_CASE("gaps inside an object are cleared, similar small spots are kept") {
+    const Rgba background{200, 200, 200, 255};
+    Image image(60, 60, {90, 60, 30, 255});
+    for (int y = 20; y < 40; ++y)
+        for (int x = 20; x < 40; ++x) image.at(x, y) = background;
+    image.at(5, 5) = background;
+    clearGaps(image, [&](Rgba p) { return colorDistance(p, background) < 24; }, 60);
+    CHECK(image.at(30, 30).a == 0);
+    CHECK(image.at(5, 5).a == 255);
+    CHECK(image.at(10, 10).a == 255);
+}
+
+TEST_CASE("matching colours does not tint white next to red") {
+    Image art(40, 40, {255, 255, 255, 255}), original = art;
+    for (int y = 0; y < 40; ++y)
+        for (int x = 0; x < 20; ++x) {
+            art.at(x, y) = {220, 40, 40, 255};
+            original.at(x, y) = {180, 90, 80, 255};
+        }
+    const Rgba white = restoreColors(art, original, 12, 0).at(24, 20);
+    CHECK(std::max({white.r, white.g, white.b}) - std::min({white.r, white.g, white.b}) < 6);
+}
+
+TEST_CASE("small sprites get a dark outline and keep their shape") {
+    Image source(200, 200);
+    for (int y = 20; y < 180; ++y)
+        for (int x = 20; x < 180; ++x) source.at(x, y) = {170, 120, 80, 255};
+    const Image plain = pixelize(source, 20, 20, PixelizeOptions{8, 0});
+    const Image crisp = pixelize(source, 20, 20, PixelizeOptions{8, 0, true});
+    for (std::size_t i = 0; i < plain.pixels().size(); ++i) CHECK(plain.pixels()[i].a == crisp.pixels()[i].a);
+    CHECK(crisp.at(2, 10).r < 110);
+    CHECK(crisp.at(10, 10).r > 150);
+}

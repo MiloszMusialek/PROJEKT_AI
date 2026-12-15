@@ -19,7 +19,7 @@ Fonts applyTheme();
 class Texture {
 public:
     Texture() = default;
-    Texture(SDL_Renderer* renderer, const Image& image, bool crisp);
+    Texture(SDL_Renderer* renderer, const Image& image);
     explicit operator bool() const { return texture_ != nullptr; }
     ImTextureID id() const { return reinterpret_cast<ImTextureID>(texture_.get()); }
     int width() const { return width_; }
@@ -32,6 +32,8 @@ private:
     std::unique_ptr<SDL_Texture, Destroy> texture_;
     int width_ = 0, height_ = 0;
 };
+
+void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels);
 
 // Draws a texture inside a box, centred. Crisp art is scaled by whole numbers when
 // enlarged. Returns the scale that was used and where the image starts.

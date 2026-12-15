@@ -9,6 +9,7 @@
 #include "core/straighten.hpp"
 #include "core/tiles.hpp"
 #include "pipeline/building.hpp"
+#include "pipeline/object.hpp"
 
 namespace {
 
@@ -16,9 +17,10 @@ int usage() {
     std::cerr << "isotool tile <texture> <out.png> <32|64>\n"
                  "isotool facade <front view> <out.png> <left|right> <door height px> "
                  "<reference size> <door size>\n"
-                 "isotool sprite <transparent image> <out.png> <height px> <colours>\n"
+                 "isotool sprite <transparent image> <out.png> <height px> <colours> [crisp]\n"
                  "isotool building <front view> <out.png> <door x> <door y> <door width> <door height> "
                  "<reference size> <door size> <depth> <left|right> [tile width]\n"
+                 "isotool object <front view> <out.png> <reference size> <height> <round|left|right>\n"
                  "isotool level <cutout> <out.png>\n"
                  "isotool straighten <image> <out.png> [side] [vertical]\n"
                  "isotool ground <transparent image>\n"
@@ -50,11 +52,11 @@ int main(int argc, char** argv) {
             std::cout << out.width() << "x" << out.height() << "\n";
             return 0;
         }
-        if (command == "sprite" && argc == 6) {
+        if (command == "sprite" && (argc == 6 || argc == 7)) {
             const iso::Image source = iso::loadImage(argv[2]);
             const int height = std::stoi(argv[4]);
             const int width = std::max(1, source.width() * height / source.height());
-            iso::savePng(iso::pixelize(source, width, height, {std::stoi(argv[5]), 3}), argv[3]);
+            iso::savePng(iso::pixelize(source, width, height, {std::stoi(argv[5]), 3, argc == 7}), argv[3]);
             std::cout << width << "x" << height << "\n";
             return 0;
         }
@@ -78,6 +80,24 @@ int main(int argc, char** argv) {
                       << static_cast<double>(result.plan.sideWidth) / result.plan.frontWidth << ", front "
                       << result.plan.frontWidth << " px, anchor " << result.anchorX << "," << result.anchorY
                       << (result.warning.empty() ? "" : "\nWarning: " + result.warning) << "\n";
+            return 0;
+        }
+        if (command == "object" && argc == 7) {
+            iso::ObjectRequest request;
+            request.front = iso::loadImage(argv[2]);
+            request.referenceSize = std::stoi(argv[4]);
+            request.height = std::stod(argv[5]);
+            const std::string shape = argv[6];
+            if (shape != "round") request.shape = iso::ObjectShape::Edged;
+            if (shape == "right") request.facing = iso::Facing::Right;
+            iso::Job job;
+            job.report = [](const std::string& step, double f) {
+                std::cout << static_cast<int>(f * 100) << "% " << step << std::endl;
+            };
+            const iso::ObjectResult result = iso::generateObject(iso::loadSettings(), request, job);
+            iso::savePng(result.sprite, argv[3]);
+            std::cout << result.sprite.width() << "x" << result.sprite.height() << ", anchor " << result.anchorX
+                      << "," << result.anchorY << " " << result.warning << "\n";
             return 0;
         }
         if (command == "level" && argc == 4) {

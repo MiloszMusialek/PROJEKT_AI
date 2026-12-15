@@ -40,8 +40,7 @@ Image mirrored(const Image& image) {
     return out;
 }
 
-Image removePlainBackground(const Image& image, int tolerance) {
-    Image out = image;
+Rgba borderColor(const Image& image) {
     const int w = image.width(), h = image.height();
     std::vector<Rgba> border;
     for (int x = 0; x < w; ++x) border.push_back(image.at(x, 0)), border.push_back(image.at(x, h - 1));
@@ -49,9 +48,45 @@ Image removePlainBackground(const Image& image, int tolerance) {
     const auto middle = [&](std::uint8_t Rgba::*channel) {
         std::nth_element(border.begin(), border.begin() + static_cast<std::ptrdiff_t>(border.size() / 2),
                          border.end(), [&](Rgba a, Rgba b) { return a.*channel < b.*channel; });
-        return static_cast<int>(border[border.size() / 2].*channel);
+        return border[border.size() / 2].*channel;
     };
-    const int r = middle(&Rgba::r), g = middle(&Rgba::g), b = middle(&Rgba::b);
+    return {middle(&Rgba::r), middle(&Rgba::g), middle(&Rgba::b), 255};
+}
+
+int colorDistance(Rgba a, Rgba b) {
+    return std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b);
+}
+
+void clearGaps(Image& cutout, const std::function<bool(Rgba)>& isBackground, int minPixels) {
+    const int w = cutout.width(), h = cutout.height();
+    const auto matches = [&](int x, int y) {
+        const Rgba p = cutout.at(x, y);
+        return p.a >= kSolid && isBackground(p);
+    };
+    Image seen(w, h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            if (seen.at(x, y).a || !matches(x, y)) continue;
+            std::vector<std::pair<int, int>> area{{x, y}};
+            seen.at(x, y).a = 255;
+            for (std::size_t i = 0; i < area.size(); ++i) {
+                const auto [cx, cy] = area[i];
+                for (const auto& [nx, ny] : {std::pair{cx + 1, cy}, {cx - 1, cy}, {cx, cy + 1}, {cx, cy - 1}})
+                    if (nx >= 0 && ny >= 0 && nx < w && ny < h && !seen.at(nx, ny).a && matches(nx, ny)) {
+                        seen.at(nx, ny).a = 255;
+                        area.emplace_back(nx, ny);
+                    }
+            }
+            if (static_cast<int>(area.size()) >= minPixels)
+                for (const auto& [ax, ay] : area) cutout.at(ax, ay) = {};
+        }
+}
+
+Image removePlainBackground(const Image& image, int tolerance) {
+    Image out = image;
+    const int w = image.width(), h = image.height();
+    const Rgba background = borderColor(image);
+    const int r = background.r, g = background.g, b = background.b;
 
     std::vector<std::pair<int, int>> open;
     const auto visit = [&](int x, int y) {

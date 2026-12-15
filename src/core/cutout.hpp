@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+
 #include "core/image.hpp"
 
 namespace iso {
@@ -13,11 +15,20 @@ Box contentBox(const Image& image);
 Image crop(const Image& image, Box box);
 Image mirrored(const Image& image);
 
+// Most typical colour along the image border.
+Rgba borderColor(const Image& image);
+
 // Makes a plain background transparent, starting from the image border.
 Image removePlainBackground(const Image& image, int tolerance = 45);
 
 // Keeps only the largest connected solid part.
 void keepLargestPart(Image& image);
+
+// Removes connected areas of at least `minPixels` whose pixels all match the background.
+void clearGaps(Image& cutout, const std::function<bool(Rgba)>& isBackground, int minPixels);
+
+// Sum of the differences per channel.
+int colorDistance(Rgba a, Rgba b);
 
 // Brings back see-through areas that the subject fully surrounds, such as dark windows.
 void fillHoles(Image& cutout, const Image& original);

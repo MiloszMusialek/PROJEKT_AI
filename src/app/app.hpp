@@ -10,6 +10,7 @@
 #include "app/task.hpp"
 #include "app/ui.hpp"
 #include "pipeline/building.hpp"
+#include "pipeline/object.hpp"
 #include "project/project.hpp"
 
 namespace iso {
@@ -22,17 +23,21 @@ public:
     void openProject(const std::string& folder);
 
 private:
-    enum class Screen { Start, Library, Building, Tile };
+    enum class Screen { Start, Library, Building, Object, Tile };
     enum class Pick { Reference, ProjectFolder, NewLocation, ExportFolder, ExportSprite };
 
     void startScreen();
     void libraryScreen();
     void detailPanel();
-    void buildingScreen();
+    void generatedScreen();  // buildings and world objects
     void buildingControls();
-    void buildingResult();
+    void objectControls();
+    void generateControls(bool ready);
+    void resultControls();
+    void progress();
     void referenceView(ImVec2 size);
     void sizePreview(const BuildingPlan& plan);
+    void heightPreview(Size size);
     void tileScreen();
     void popups();
 
@@ -62,6 +67,13 @@ private:
     SDL_Window* window_;
     SDL_Renderer* renderer_;
     ui::Fonts fonts_;
+    // A finished sprite that is not saved yet.
+    struct Made {
+        Image sprite;
+        int anchorX = 0, anchorY = 0;
+        std::string warning;
+    };
+
     Screen screen_ = Screen::Start;
     std::optional<Project> project_;
     std::string message_;
@@ -87,7 +99,10 @@ private:
     int facing_ = 0, tileChoice_ = 0;
     bool dragging_ = false;
     ImVec2 dragStart_{};
-    std::optional<BuildingResult> result_;
+    ObjectRequest object_;
+    float height_ = 1;
+    int shape_ = 0;
+    std::optional<Made> result_;
     Image tile_;
     Task task_;
 

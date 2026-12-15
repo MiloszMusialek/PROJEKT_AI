@@ -31,6 +31,7 @@ add_library(iso_pipeline STATIC
   src/pipeline/background.cpp
   src/pipeline/building.cpp
   src/pipeline/image_model.cpp
+  src/pipeline/object.cpp
   src/pipeline/settings.cpp)
 target_include_directories(iso_pipeline SYSTEM PRIVATE ${ORT_DIR}/include)
 target_link_libraries(iso_pipeline

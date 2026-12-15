@@ -8,6 +8,7 @@ namespace iso {
 struct PixelizeOptions {
     int colors = 32;   // most colours the sprite may use
     int minSpeck = 3;  // loose groups of fewer pixels than this are removed
+    bool crisp = false;  // for small sprites: stronger shades and a dark outline
 };
 
 // Picks up to `colors` opaque colours that represent the visible pixels.
@@ -26,6 +27,10 @@ void removeSpecks(Image& image, int minSize);
 // `radius` is the size of the areas whose colour is matched, `texture` (0 to 1) is how
 // much of the original surface detail is mixed back in.
 Image restoreColors(const Image& art, const Image& original, int radius, double texture);
+
+// Shrinking blurs small sprites. This brings back contrast between neighbouring pixels and
+// darkens the pixels along the outside.
+void makeCrisp(Image& image);
 
 // Resize, limit colours and clean up.
 Image pixelize(const Image& source, int width, int height, const PixelizeOptions& options = {});

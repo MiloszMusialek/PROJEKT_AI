@@ -4,8 +4,8 @@ A Windows desktop app that turns sketches and reference images into 2:1 isometri
 pixel art sprites: characters, buildings, world objects and ground tiles.
 There is no prompting: the reference image is the concept.
 
-**Status:** early development. Buildings and ground tiles work from start to finish.
-Characters and world objects come next.
+**Status:** early development. Buildings, world objects and ground tiles work from start to
+finish. Characters come next.
 
 ## Build
 
@@ -31,6 +31,7 @@ Copy `settings.example.json` to `settings.json` and fill in the model paths.
 ## Command line
 
     isotool building <front view> <out.png> <door x y width height> <reference size> <door size> <depth> <left|right> [tile width]
+    isotool object <front view> <out.png> <reference size> <height> <round|left|right>
 
     isotool tile <texture> <out.png> <32|64>
     isotool facade <front view> <out.png> <left|right> <door height px> <reference size> <door size>
@@ -43,7 +44,7 @@ Example: a door 100 px tall in the photo, a 64 px character and a 1.3x door:
 ## Layout
 
 - `src/core`: projection, scaling, tiles and pixel art conversion. No UI or AI code.
-- `src/pipeline`: the AI side: background removal, Qwen and the building recipe.
+- `src/pipeline`: the AI side: background removal, Qwen and the building and object recipes.
 - `src/project`: project folders, sprite library and export.
 - `src/app`: the desktop app.
 - `src/tool`: command line access for testing.
