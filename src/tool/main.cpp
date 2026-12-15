@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <exception>
 #include <iostream>
 #include <string>
@@ -12,7 +13,8 @@ namespace {
 int usage() {
     std::cerr << "isotool tile <texture> <out.png> <32|64>\n"
                  "isotool facade <front view> <out.png> <left|right> <door height px> "
-                 "<reference size> <door size>\n";
+                 "<reference size> <door size>\n"
+                 "isotool sprite <transparent image> <out.png> <height px> <colours>\n";
     return 2;
 }
 
@@ -38,6 +40,14 @@ int main(int argc, char** argv) {
             iso::applyPalette(out, iso::buildPalette(out, 32));
             iso::savePng(out, argv[3]);
             std::cout << out.width() << "x" << out.height() << "\n";
+            return 0;
+        }
+        if (command == "sprite" && argc == 6) {
+            const iso::Image source = iso::loadImage(argv[2]);
+            const int height = std::stoi(argv[4]);
+            const int width = std::max(1, source.width() * height / source.height());
+            iso::savePng(iso::pixelize(source, width, height, {std::stoi(argv[5]), 3}), argv[3]);
+            std::cout << width << "x" << height << "\n";
             return 0;
         }
     } catch (const std::exception& error) {

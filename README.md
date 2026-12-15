@@ -18,6 +18,7 @@ Needs Visual Studio 2022 C++ build tools, CMake 3.25+ and vcpkg, with `VCPKG_ROO
 
     isotool tile <texture> <out.png> <32|64>
     isotool facade <front view> <out.png> <left|right> <door height px> <reference size> <door size>
+    isotool sprite <transparent image> <out.png> <height px> <colours>
 
 Example: a door 100 px tall in the photo, a 64 px character and a 1.3x door:
 `isotool facade house.png out.png left 100 64 1.3`
