@@ -9,6 +9,8 @@
 #include <random>
 #include <stdexcept>
 
+#include "core/color.hpp"
+
 namespace iso {
 namespace {
 
@@ -559,6 +561,24 @@ double measureWallHeight(const Image& cutout, const GroundFit& ground) {
 }
 
 double frontViewHeight(const Image& cutout) { return medianSpan(cutout, 0, cutout.width(), false); }
+
+WallLight measureWallLight(const Image& cutout, const GroundFit& ground) {
+    // The lower part of the walls: above it, roofs and setbacks begin.
+    const int reach = std::min(ground.frontWidth, ground.sideWidth);
+    const auto mean = [&](int side) {
+        double sum = 0, count = 0;
+        for (int d = reach / 12; d < reach * 11 / 12; ++d) {
+            const int x = ground.cornerX + side * d, low = ground.cornerY - d / 2;
+            for (int y = low - reach; y < low - reach / 12; ++y)
+                if (x >= 0 && x < cutout.width() && y >= 0 && y < cutout.height() && cutout.at(x, y).a >= 128) {
+                    sum += toOklab(cutout.at(x, y)).l;
+                    ++count;
+                }
+        }
+        return count > 0 ? sum / count : 0.0;
+    };
+    return {mean(-1), mean(1)};
+}
 
 Image levelGround(const Image& cutout, const GroundFit& fit) {
     const auto missing = [](double degrees) { return 0.5 - std::tan(degrees * 3.14159265358979 / 180); };

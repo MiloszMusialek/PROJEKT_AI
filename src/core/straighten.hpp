@@ -35,6 +35,12 @@ double measureWallHeight(const Image& cutout, const GroundFit& ground);
 // Height of a front view at the matching place.
 double frontViewHeight(const Image& cutout);
 
+// Average lightness (0 to 1) of the walls on both sides of the ground corner.
+struct WallLight {
+    double left = 0, right = 0;
+};
+WallLight measureWallLight(const Image& cutout, const GroundFit& ground);
+
 // Slides the columns of a cut-out up or down so both ground lines become exactly 2:1.
 // Vertical lines stay vertical. Meant for the last few degrees only.
 Image levelGround(const Image& cutout, const GroundFit& fit);

@@ -5,6 +5,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "core/color.hpp"
 #include "core/pixelizer.hpp"
 #include "core/straighten.hpp"
 #include "pipeline/background.hpp"
@@ -18,18 +19,29 @@ constexpr Rgba kBackground{200, 200, 200, 255};
 constexpr double kTaller = 1.3;
 constexpr double kMostAngleError = 2.5;
 constexpr int kAttempts = 3;
+// How much lighter walls facing left must be than walls facing right, from 0 to 1, and
+// from where on the shaded side is brightened.
+constexpr double kLeastContrast = 0.04;
+constexpr double kHarshContrast = 0.2;
 
 const char* const kTurn =
     "<sks> front-right quarter view elevated shot wide shot. Solid building closed on top by flat dark grey "
     "roofs. Isometric orthographic projection seen from above at 30 degrees, all parallel edges stay parallel, "
-    "vertical lines stay vertical. Plain light grey background, no ground, no street, no trees, no shadow.";
+    "vertical lines stay vertical. Plain light grey background, no ground, no street, no trees, no shadow. Even, soft light without sunlight: all walls equally bright.";
 
 const char* const kRedraw =
     "Convert this picture to clean 16-bit pixel art. Show only the building: remove pavement, street, soil, "
     "poles, people and trees. Keep the exact same shape, position, angle, materials and colours. Keep every "
     "window, balcony, railing, column, ledge, arch and window frame, clearly three-dimensional, each with a lit "
     "top, a shaded side and a dark shadow underneath. Small square pixels, fine detail, flat clusters of colour, "
-    "thin dark outlines. Roofs are plain and even, flat dark grey. Plain light grey background.";
+    "thin dark outlines. Roofs are plain and even, flat dark grey. No ground shadow. Plain light grey background. ";
+
+// Soft light looks best, but now and then it comes from the wrong side. Strong light does not.
+const char* const kSoftLight =
+    "Softly lit from the upper left: walls facing right are only slightly darker than walls facing left, and "
+    "every colour stays clearly visible.";
+const char* const kStrongLight =
+    "Sunlight comes from the upper left: all walls facing left are bright, all walls facing right are in shade.";
 
 Image cutGenerated(const Image& image) {
     Image out = removePlainBackground(image);
@@ -37,6 +49,43 @@ Image cutGenerated(const Image& image) {
     trimEdge(out, 2);
     keepLargestPart(out);
     return out;
+}
+
+double lightContrast(const Image& cutout) {
+    const WallLight light = measureWallLight(cutout, measureGround(cutout));
+    return light.left - light.right;
+}
+
+// Brightens the shaded side when it came out too dark. The same curve for every pixel keeps
+// plain walls plain. Outlines, bright parts and the grey roofs stay as they are.
+void brightenShade(Image& art) {
+    const double lift = std::clamp((lightContrast(art) - kHarshContrast) * 0.5, 0.0, 0.13);
+    if (lift == 0) return;
+    const auto rise = [](double from, double to, double v) {
+        const double t = std::clamp((v - from) / (to - from), 0.0, 1.0);
+        return t * t * (3 - 2 * t);
+    };
+    for (Rgba& p : art.pixels()) {
+        if (p.a < 128) continue;
+        Oklab c = toOklab(p);
+        const double before = c.l;
+        const double colorful = rise(0.008, 0.025, std::sqrt(c.a * c.a + c.b * c.b));
+        const double after = before + lift * colorful * rise(0.1, 0.3, before) * (1 - rise(0.4, 0.8, before));
+        // Keep the colour as strong as the new lightness needs.
+        const auto gain = static_cast<float>(after / std::max(before, 0.05));
+        const std::uint8_t alpha = p.a;
+        p = fromOklab({static_cast<float>(after), c.a * gain, c.b * gain});
+        p.a = alpha;
+    }
+}
+
+// The subject finder tells a cast shadow from the building.
+void removeGroundShadow(const Settings& settings, const Image& generated, Image& cutout) {
+    const Image subject = cutOutSubject(settings, generated, true);
+    for (int y = 0; y < cutout.height(); ++y)
+        for (int x = 0; x < cutout.width(); ++x)
+            if (subject.at(x, y).a < 128) cutout.at(x, y) = {};
+    keepLargestPart(cutout);
 }
 
 // Share of the building that still looks like background: an open roof shows up here.
@@ -110,8 +159,10 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
     Image cut = cutOutSubject(settings, request.front, true);
     cut = crop(cut, contentBox(cut));
     const BuildingPlan plan = planFor(request, {0, 0, cut.width(), cut.height()});
-    // Everything below has the front on the left. For the other side, mirror before and after.
-    if (request.facing == Facing::Right) cut = mirrored(cut);
+    // Everything below has the front on the left. For the other side, mirror before and after,
+    // but not while drawing the pixel art: that adds the light, always from the upper left.
+    const bool right = request.facing == Facing::Right;
+    if (right) cut = mirrored(cut);
 
     const double wantedDepth = static_cast<double>(plan.sideWidth) / plan.frontWidth;
     // Wall height relative to the width of the front, once projected.
@@ -124,6 +175,7 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
         GroundFit ground;
         double error = 0;
         bool open = false;
+        bool wrongLight = false;
     };
     std::optional<Attempt> best;
     for (int attempt = 0; attempt < kAttempts; ++attempt) {
@@ -152,19 +204,30 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
         EditRequest redraw;
         redraw.reference = resizeToArea(
             onBackground(crop(straight.cutout, contentBox(straight.cutout)), kBackground, 30), 1.21e6);
-        redraw.instruction = kRedraw;
+        if (right) redraw.reference = mirrored(redraw.reference);
         redraw.width = redraw.reference.width();
         redraw.height = redraw.reference.height();
         redraw.seed = seed;
         Attempt now;
-        now.art = cutGenerated(editImage(settings, redraw, job));
+        for (const char* light : {kSoftLight, kStrongLight}) {
+            redraw.instruction = std::string(kRedraw) + light;
+            const Image drawn = editImage(settings, redraw, job);
+            now.art = cutGenerated(drawn);
+            removeGroundShadow(settings, drawn, now.art);
+            now.wrongLight = contentBox(now.art).empty() || lightContrast(now.art) < kLeastContrast;
+            if (!now.wrongLight) break;
+            job.step("Correcting the light" + suffix, part(0.8));
+        }
+        if (contentBox(now.art).empty()) continue;
+        brightenShade(now.art);
+        if (right) now.art = mirrored(now.art);
         if (contentBox(now.art).empty()) continue;
         now.art = crop(now.art, contentBox(now.art));
         now.ground = measureGround(now.art);
         if (now.ground.frontWidth < 20 || now.ground.sideWidth < 20) continue;
         now.open = holes(straight.cutout) > 0.04;
         now.error = std::max(std::abs(now.ground.left - 26.565), std::abs(now.ground.right - 26.565)) +
-                    (now.open ? 20 : 0);
+                    (now.open ? 20 : 0) + (now.wrongLight ? 10 : 0);
         if (!best || now.error < best->error) best = std::move(now);
         if (best->error < kMostAngleError) break;
     }
@@ -172,7 +235,7 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
 
     job.step("Finishing the sprite", 0.98);
     // Twice, because the line fit gets better once the lines are nearly right.
-    for (int round = 0; round < 2 && best->error < 6; ++round) {
+    for (int round = 0; round < 2 && std::abs(best->ground.corner() - kGroundCorner) < 12; ++round) {
         Image level = levelGround(best->art, best->ground);
         level = crop(level, contentBox(level));
         const GroundFit ground = measureGround(level);
@@ -202,13 +265,15 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
         result.anchorX = left;
     }
     result.anchorY = sprite.height() - 1;
-    if (request.facing == Facing::Right) {
+    if (right) {
         sprite = mirrored(sprite);
         result.anchorX = sprite.width() - 1 - result.anchorX;
     }
     result.sprite = std::move(sprite);
     if (best->open)
         result.warning = "The roof may be open. Try again for another version.";
+    else if (best->wrongLight)
+        result.warning = "The light does not come from the left. Try again for another version.";
     else if (best->error >= kMostAngleError)
         result.warning = "The angles are slightly off 2:1. Try again for another version.";
     return result;

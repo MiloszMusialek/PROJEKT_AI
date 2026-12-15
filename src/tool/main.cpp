@@ -117,7 +117,9 @@ int main(int argc, char** argv) {
             const iso::GroundFit fit = iso::measureGround(cutout);
             std::cout << "left " << fit.left << " right " << fit.right << " corner " << fit.corner()
                       << " front " << fit.frontWidth << " side " << fit.sideWidth << " wall "
-                      << iso::measureWallHeight(cutout, fit) << "\n";
+                      << iso::measureWallHeight(cutout, fit);
+            const iso::WallLight light = iso::measureWallLight(cutout, fit);
+            std::cout << ", light left " << light.left << " right " << light.right << "\n";
             return 0;
         }
         if (command == "restore" && argc == 7) {

@@ -303,3 +303,12 @@ TEST_CASE("small sprites get a dark outline and keep their shape") {
     CHECK(crisp.at(2, 10).r < 110);
     CHECK(crisp.at(10, 10).r > 150);
 }
+
+TEST_CASE("wall light is measured on both sides of the corner") {
+    const Image cut = removePlainBackground(drawBox(0.5, 0.5));
+    const WallLight light = measureWallLight(cut, measureGround(cut));
+    CHECK(light.left > light.right + 0.1);
+    const Image other = mirrored(cut);
+    const WallLight flipped = measureWallLight(other, measureGround(other));
+    CHECK(flipped.right == Catch::Approx(light.left).margin(0.03));
+}
