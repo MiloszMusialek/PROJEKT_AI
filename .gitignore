@@ -1,6 +1,7 @@
 /build/
 /out/
 /models/
+/references/
 /runtime/
 /vcpkg_installed/
 /.vs/
