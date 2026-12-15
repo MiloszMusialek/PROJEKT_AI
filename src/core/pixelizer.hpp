@@ -21,6 +21,12 @@ void applyPalette(Image& image, const std::vector<Rgba>& palette);
 // Removes loose groups of fewer than `minSize` solid pixels.
 void removeSpecks(Image& image, int minSize);
 
+// Gives redrawn art the colours of the picture it was drawn from, keeping its outlines.
+// Both images must have the same size and show the subject in the same place.
+// `radius` is the size of the areas whose colour is matched, `texture` (0 to 1) is how
+// much of the original surface detail is mixed back in.
+Image restoreColors(const Image& art, const Image& original, int radius, double texture);
+
 // Resize, limit colours and clean up.
 Image pixelize(const Image& source, int width, int height, const PixelizeOptions& options = {});
 

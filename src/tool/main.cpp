@@ -14,7 +14,8 @@ int usage() {
     std::cerr << "isotool tile <texture> <out.png> <32|64>\n"
                  "isotool facade <front view> <out.png> <left|right> <door height px> "
                  "<reference size> <door size>\n"
-                 "isotool sprite <transparent image> <out.png> <height px> <colours>\n";
+                 "isotool sprite <transparent image> <out.png> <height px> <colours>\n"
+                 "isotool restore <art> <original> <out.png> <radius px> <texture 0-1>\n";
     return 2;
 }
 
@@ -48,6 +49,15 @@ int main(int argc, char** argv) {
             const int width = std::max(1, source.width() * height / source.height());
             iso::savePng(iso::pixelize(source, width, height, {std::stoi(argv[5]), 3}), argv[3]);
             std::cout << width << "x" << height << "\n";
+            return 0;
+        }
+        if (command == "restore" && argc == 7) {
+            const iso::Image art = iso::loadImage(argv[2]);
+            const iso::Image original =
+                iso::resizeArea(iso::loadImage(argv[3]), art.width(), art.height());
+            iso::savePng(
+                iso::restoreColors(art, original, std::stoi(argv[5]), std::stod(argv[6])),
+                argv[4]);
             return 0;
         }
     } catch (const std::exception& error) {

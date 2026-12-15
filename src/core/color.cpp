@@ -35,6 +35,16 @@ Oklab toOklab(Rgba c) {
             0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s};
 }
 
+Rgba fromOklab(const Oklab& c) {
+    const float l = c.l + 0.3963377774f * c.a + 0.2158037573f * c.b;
+    const float m = c.l - 0.1055613458f * c.a - 0.0638541728f * c.b;
+    const float s = c.l - 0.0894841775f * c.a - 1.2914855480f * c.b;
+    const float l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+    return {linearToSrgb(4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3),
+            linearToSrgb(-1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3),
+            linearToSrgb(-0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3), 255};
+}
+
 float distanceSquared(const Oklab& x, const Oklab& y) {
     const float l = x.l - y.l, a = x.a - y.a, b = x.b - y.b;
     return l * l + a * a + b * b;

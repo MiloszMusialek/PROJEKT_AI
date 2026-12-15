@@ -115,6 +115,74 @@ void removeSpecks(Image& image, int minSize) {
     }
 }
 
+Image restoreColors(const Image& art, const Image& original, int radius, double texture) {
+    const int w = art.width(), h = art.height();
+    if (original.width() != w || original.height() != h)
+        throw std::invalid_argument("art and original must have the same size");
+    if (radius < 1 || texture < 0 || texture > 1)
+        throw std::invalid_argument("radius or texture is out of range");
+
+    struct Sum {
+        double art[3]{}, original[3]{}, count = 0;
+    };
+    // Summed-area table, so the cost does not depend on the radius.
+    const std::size_t stride = static_cast<std::size_t>(w) + 1;
+    std::vector<Sum> table(stride * (static_cast<std::size_t>(h) + 1));
+    const auto cell = [&](int x, int y) -> Sum& {
+        return table[static_cast<std::size_t>(y) * stride + static_cast<std::size_t>(x)];
+    };
+    for (int y = 0; y < h; ++y) {
+        Sum row;
+        for (int x = 0; x < w; ++x) {
+            if (art.at(x, y).a >= kSolid && original.at(x, y).a >= kSolid) {
+                const Oklab a = toOklab(art.at(x, y)), o = toOklab(original.at(x, y));
+                const float av[3] = {a.l, a.a, a.b}, ov[3] = {o.l, o.a, o.b};
+                for (int i = 0; i < 3; ++i) {
+                    row.art[i] += av[i];
+                    row.original[i] += ov[i];
+                }
+                ++row.count;
+            }
+            Sum& out = cell(x + 1, y + 1);
+            const Sum& above = cell(x + 1, y);
+            for (int i = 0; i < 3; ++i) {
+                out.art[i] = above.art[i] + row.art[i];
+                out.original[i] = above.original[i] + row.original[i];
+            }
+            out.count = above.count + row.count;
+        }
+    }
+
+    Image out = art;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (art.at(x, y).a < kSolid) continue;
+            const int x0 = std::max(0, x - radius), x1 = std::min(w, x + radius + 1);
+            const int y0 = std::max(0, y - radius), y1 = std::min(h, y + radius + 1);
+            const Sum &a = cell(x0, y0), &b = cell(x1, y0), &c = cell(x0, y1), &d = cell(x1, y1);
+            const double count = d.count - b.count - c.count + a.count;
+            if (count < 1) continue;
+            const auto mean = [&](const double (Sum::*field)[3], int i) {
+                return ((d.*field)[i] - (b.*field)[i] - (c.*field)[i] + (a.*field)[i]) / count;
+            };
+            const Oklab here = toOklab(art.at(x, y));
+            const bool both = original.at(x, y).a >= kSolid;
+            const Oklab there = both ? toOklab(original.at(x, y)) : here;
+            const float hv[3] = {here.l, here.a, here.b}, tv[3] = {there.l, there.a, there.b};
+            float result[3];
+            for (int i = 0; i < 3; ++i) {
+                const double from = mean(&Sum::art, i), to = mean(&Sum::original, i);
+                const double detail = both ? texture * (tv[i] - to) : 0.0;
+                result[i] = static_cast<float>(to + (hv[i] - from) + detail);
+            }
+            const std::uint8_t alpha = art.at(x, y).a;
+            out.at(x, y) = fromOklab({result[0], result[1], result[2]});
+            out.at(x, y).a = alpha;
+        }
+    }
+    return out;
+}
+
 Image pixelize(const Image& source, int width, int height, const std::vector<Rgba>& palette,
                int minSpeck) {
     Image out = resizeArea(source, width, height);

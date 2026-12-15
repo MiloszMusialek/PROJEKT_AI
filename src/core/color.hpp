@@ -10,6 +10,7 @@ struct Oklab {
 float srgbToLinear(std::uint8_t value);
 std::uint8_t linearToSrgb(float value);
 Oklab toOklab(Rgba color);
+Rgba fromOklab(const Oklab& color);  // always opaque
 float distanceSquared(const Oklab& x, const Oklab& y);
 
 // Averages colours in linear light, weighted by alpha.

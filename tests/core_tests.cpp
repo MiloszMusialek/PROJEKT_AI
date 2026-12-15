@@ -133,6 +133,19 @@ TEST_CASE("pixelized sprites are crisp, limited in colour and repeatable") {
     CHECK(sprite.pixels() == pixelize(source, 64, 64, PixelizeOptions{16, 3}).pixels());
 }
 
+TEST_CASE("restored art takes the original colours and keeps its outlines") {
+    const Rgba cream{235, 220, 190, 255}, brick{150, 60, 40, 255}, black{0, 0, 0, 255};
+    Image original(60, 60, cream), art(60, 60, brick);
+    for (int y = 0; y < 60; ++y) art.at(30, y) = black;
+    original.at(0, 0) = art.at(0, 0) = {};
+    const Image out = restoreColors(art, original, 8, 0.0);
+    CHECK(std::abs(out.at(5, 30).r - cream.r) <= 2);
+    CHECK(std::abs(out.at(5, 30).b - cream.b) <= 2);
+    CHECK(out.at(30, 30).r + 60 < out.at(5, 30).r);
+    CHECK(out.at(0, 0).a == 0);
+    CHECK_THROWS(restoreColors(art, Image(10, 10), 8, 0.0));
+}
+
 TEST_CASE("loose specks go, the sprite stays") {
     Image image(20, 20);
     image.at(1, 1) = {255, 0, 0, 255};
