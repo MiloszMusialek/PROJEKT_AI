@@ -1,0 +1,12 @@
+/build/
+/out/
+/models/
+/runtime/
+/vcpkg_installed/
+/.vs/
+CMakeUserPresets.json
+*.safetensors
+*.gguf
+*.onnx
+*.ckpt
+*.log

@@ -1,0 +1,131 @@
+#include "core/pixelizer.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+
+#include "core/color.hpp"
+
+namespace iso {
+namespace {
+
+constexpr std::uint8_t kSolid = 128;
+
+std::size_t nearest(const std::vector<Oklab>& centers, const Oklab& color) {
+    std::size_t best = 0;
+    float bestDistance = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i < centers.size(); ++i) {
+        const float d = distanceSquared(centers[i], color);
+        if (d < bestDistance) {
+            bestDistance = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
+std::vector<Rgba> buildPalette(const Image& image, int colors) {
+    if (colors < 1) throw std::invalid_argument("palette needs at least one colour");
+    std::vector<Rgba> samples;
+    for (Rgba p : image.pixels())
+        if (p.a >= kSolid) samples.push_back({p.r, p.g, p.b, 255});
+    if (samples.empty()) return {};
+
+    // 64k samples are plenty; more only slows down large references.
+    const std::size_t step = samples.size() / 65536 + 1;
+    std::vector<Rgba> used;
+    std::vector<Oklab> points;
+    for (std::size_t i = 0; i < samples.size(); i += step) {
+        used.push_back(samples[i]);
+        points.push_back(toOklab(samples[i]));
+    }
+
+    // Start from colours as different as possible, so small accents survive.
+    std::vector<Oklab> centers{points.front()};
+    std::vector<float> gap(points.size(), std::numeric_limits<float>::max());
+    while (centers.size() < static_cast<std::size_t>(colors)) {
+        std::size_t farthest = 0;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            gap[i] = std::min(gap[i], distanceSquared(points[i], centers.back()));
+            if (gap[i] > gap[farthest]) farthest = i;
+        }
+        if (gap[farthest] <= 0) break;
+        centers.push_back(points[farthest]);
+    }
+
+    std::vector<Rgba> palette(centers.size());
+    for (int round = 0; round < 12; ++round) {
+        std::vector<ColorSum> sums(centers.size());
+        std::vector<bool> hit(centers.size(), false);
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const std::size_t c = nearest(centers, points[i]);
+            sums[c].add(used[i]);
+            hit[c] = true;
+        }
+        for (std::size_t c = 0; c < centers.size(); ++c) {
+            if (!hit[c]) continue;
+            palette[c] = sums[c].average();
+            centers[c] = toOklab(palette[c]);
+        }
+    }
+    std::erase_if(palette, [](Rgba p) { return p.a == 0; });
+    return palette;
+}
+
+void applyPalette(Image& image, const std::vector<Rgba>& palette) {
+    std::vector<Oklab> centers;
+    for (Rgba p : palette) centers.push_back(toOklab(p));
+    for (Rgba& p : image.pixels()) {
+        if (p.a < kSolid || palette.empty()) {
+            p = {};
+        } else {
+            p = palette[nearest(centers, toOklab(p))];
+            p.a = 255;
+        }
+    }
+}
+
+void removeSpecks(Image& image, int minSize) {
+    const int w = image.width(), h = image.height();
+    std::vector<bool> seen(image.pixels().size(), false);
+    const auto id = [w](int x, int y) {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+               static_cast<std::size_t>(x);
+    };
+    std::vector<std::pair<int, int>> group;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (seen[id(x, y)] || image.at(x, y).a == 0) continue;
+            group.assign(1, {x, y});
+            seen[id(x, y)] = true;
+            for (std::size_t i = 0; i < group.size(); ++i) {
+                const auto [cx, cy] = group[i];
+                for (int ny = std::max(0, cy - 1); ny <= std::min(h - 1, cy + 1); ++ny)
+                    for (int nx = std::max(0, cx - 1); nx <= std::min(w - 1, cx + 1); ++nx)
+                        if (!seen[id(nx, ny)] && image.at(nx, ny).a != 0) {
+                            seen[id(nx, ny)] = true;
+                            group.emplace_back(nx, ny);
+                        }
+            }
+            if (group.size() < static_cast<std::size_t>(std::max(0, minSize)))
+                for (const auto& [gx, gy] : group) image.at(gx, gy) = {};
+        }
+    }
+}
+
+Image pixelize(const Image& source, int width, int height, const std::vector<Rgba>& palette,
+               int minSpeck) {
+    Image out = resizeArea(source, width, height);
+    applyPalette(out, palette);
+    removeSpecks(out, minSpeck);
+    return out;
+}
+
+Image pixelize(const Image& source, int width, int height, const PixelizeOptions& options) {
+    const Image small = resizeArea(source, width, height);
+    return pixelize(source, width, height, buildPalette(small, options.colors), options.minSpeck);
+}
+
+}  // namespace iso
