@@ -560,4 +560,18 @@ double measureWallHeight(const Image& cutout, const GroundFit& ground) {
 
 double frontViewHeight(const Image& cutout) { return medianSpan(cutout, 0, cutout.width(), false); }
 
+Image levelGround(const Image& cutout, const GroundFit& fit) {
+    const auto missing = [](double degrees) { return 0.5 - std::tan(degrees * 3.14159265358979 / 180); };
+    const double left = missing(fit.left), right = missing(fit.right);
+    const int pad = static_cast<int>(std::ceil(std::max(std::abs(left), std::abs(right)) * cutout.width())) + 1;
+    Image out(cutout.width(), cutout.height() + 2 * pad);
+    for (int x = 0; x < out.width(); ++x) {
+        const double away = std::abs(x - fit.cornerX);
+        const int shift = static_cast<int>(std::lround((x < fit.cornerX ? left : right) * away)) - pad;
+        for (int y = 0; y < out.height(); ++y)
+            if (const int from = y + shift; from >= 0 && from < cutout.height()) out.at(x, y) = cutout.at(x, from);
+    }
+    return out;
+}
+
 }  // namespace iso

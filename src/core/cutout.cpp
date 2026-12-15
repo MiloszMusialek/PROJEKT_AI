@@ -112,6 +112,33 @@ void keepLargestPart(Image& image) {
             if (part[id(x, y)] != best || best == 0) image.at(x, y) = {};
 }
 
+void fillHoles(Image& cutout, const Image& original) {
+    const int w = cutout.width(), h = cutout.height();
+    Image outside(w, h);
+    std::vector<std::pair<int, int>> open;
+    const auto visit = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h || outside.at(x, y).a || cutout.at(x, y).a >= kSolid) return;
+        outside.at(x, y).a = 255;
+        open.emplace_back(x, y);
+    };
+    for (int x = 0; x < w; ++x) visit(x, 0), visit(x, h - 1);
+    for (int y = 0; y < h; ++y) visit(0, y), visit(w - 1, y);
+    while (!open.empty()) {
+        const auto [x, y] = open.back();
+        open.pop_back();
+        visit(x + 1, y);
+        visit(x - 1, y);
+        visit(x, y + 1);
+        visit(x, y - 1);
+    }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            if (!outside.at(x, y).a && cutout.at(x, y).a < kSolid) {
+                cutout.at(x, y) = original.at(x, y);
+                cutout.at(x, y).a = 255;
+            }
+}
+
 void trimEdge(Image& image, int pixels) {
     for (int round = 0; round < pixels; ++round) {
         const Image before = image;

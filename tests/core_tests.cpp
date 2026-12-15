@@ -14,6 +14,7 @@
 #include "core/scaling.hpp"
 #include "core/straighten.hpp"
 #include "core/tiles.hpp"
+#include "project/project.hpp"
 
 using namespace iso;
 
@@ -217,4 +218,54 @@ TEST_CASE("cut-outs keep the subject and drop loose parts") {
     const Box box = contentBox(cut);
     CHECK((box.x == 20 && box.y == 20 && box.width == 25 && box.height == 20));
     CHECK(mirrored(mirrored(cut)).pixels() == cut.pixels());
+}
+
+TEST_CASE("projects reload unchanged and export") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "projekt_ai_test_\xc5\x82";
+    fs::remove_all(root);
+    const Image picture(12, 20, {10, 20, 30, 255});
+    {
+        Project project = Project::create(root / "p", "My project", 64, 32);
+        Sprite sprite;
+        sprite.name = "Dom: \xc5\x82";
+        sprite.anchorX = 5;
+        sprite.anchorY = 19;
+        sprite.settings = "{\"depth\":0.7}";
+        project.add(sprite, picture, picture);
+        project.add(sprite, picture, picture);
+        CHECK(project.sprites()[0].id != project.sprites()[1].id);
+        CHECK_THROWS(Project::create(root / "p", "Other", 64, 0));
+    }
+    Project project = Project::open(root / "p");
+    REQUIRE(project.sprites().size() == 2);
+    const Sprite& first = project.sprites()[0];
+    CHECK((project.referenceSize() == 64 && project.tileWidth() == 32));
+    CHECK((first.width == 12 && first.height == 20 && first.anchorX == 5 && first.anchorY == 19));
+    CHECK(first.settings == "{\"depth\":0.7}");
+    CHECK(loadImage(project.spritePath(first).string()).pixels() == picture.pixels());
+    project.exportAll(root / "out");
+    CHECK(fs::exists(root / "out" / "sprites.json"));
+    CHECK(fs::exists(root / "out" / "buildings" / (first.id + ".png")));
+    const fs::path gone = project.spritePath(first);
+    project.remove(first.id);
+    CHECK((!fs::exists(gone) && Project::open(root / "p").sprites().size() == 1));
+    fs::remove_all(root);
+}
+
+TEST_CASE("enclosed holes are filled, open ones are kept") {
+    const Image original(30, 30, {40, 50, 60, 255});
+    Image cut = original;
+    cut.at(10, 10) = {};
+    for (int y = 20; y < 30; ++y) cut.at(15, y) = {};
+    fillHoles(cut, original);
+    CHECK(cut.at(10, 10).a == 255);
+    CHECK(cut.at(15, 25).a == 0);
+}
+
+TEST_CASE("levelling makes the ground lines exact") {
+    const Image cut = removePlainBackground(drawBox(0.46, 0.46));
+    const GroundFit fit = measureGround(levelGround(cut, measureGround(cut)));
+    CHECK(fit.left == Catch::Approx(26.565).margin(0.3));
+    CHECK(fit.right == Catch::Approx(26.565).margin(0.3));
 }

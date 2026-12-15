@@ -44,7 +44,7 @@ std::vector<float> findSubject(const Settings& settings, const Image& image) {
 
 }  // namespace
 
-Image cutOutSubject(const Settings& settings, const Image& image) {
+Image cutOutSubject(const Settings& settings, const Image& image, bool solid) {
     Image out = image;
     const auto clear =
         std::count_if(image.pixels().begin(), image.pixels().end(), [](Rgba p) { return p.a < 128; });
@@ -64,6 +64,7 @@ Image cutOutSubject(const Settings& settings, const Image& image) {
                 const auto my = static_cast<std::size_t>(y * kSize / image.height());
                 if (mask[my * kSize + mx] < least) out.at(x, y) = {};
             }
+        if (solid) fillHoles(out, image);
     }
     for (Rgba& p : out.pixels()) p = p.a < 128 ? Rgba{} : Rgba{p.r, p.g, p.b, 255};
     keepLargestPart(out);

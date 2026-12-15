@@ -107,7 +107,7 @@ BuildingPlan planFor(const BuildingRequest& request, Box content) {
 BuildingResult generateBuilding(const Settings& settings, const BuildingRequest& request, const Job& job) {
     if (request.door.height < 4) throw std::runtime_error("Select the door on the image first.");
     job.step("Removing the background", 0.01);
-    Image cut = cutOutSubject(settings, request.front);
+    Image cut = cutOutSubject(settings, request.front, true);
     cut = crop(cut, contentBox(cut));
     const BuildingPlan plan = planFor(request, {0, 0, cut.width(), cut.height()});
     // Everything below has the front on the left. For the other side, mirror before and after.
@@ -171,6 +171,15 @@ BuildingResult generateBuilding(const Settings& settings, const BuildingRequest&
     if (!best) throw std::runtime_error("No usable building came out of this image. Try a straighter front view.");
 
     job.step("Finishing the sprite", 0.98);
+    // Twice, because the line fit gets better once the lines are nearly right.
+    for (int round = 0; round < 2 && best->error < 6; ++round) {
+        Image level = levelGround(best->art, best->ground);
+        level = crop(level, contentBox(level));
+        const GroundFit ground = measureGround(level);
+        if (std::abs(ground.corner() - kGroundCorner) >= std::abs(best->ground.corner() - kGroundCorner)) break;
+        best->art = std::move(level);
+        best->ground = ground;
+    }
     const double scale = static_cast<double>(plan.frontWidth) / best->ground.frontWidth;
     const auto scaled = [scale](int v) { return std::max(1, static_cast<int>(std::lround(v * scale))); };
     Image sprite = pixelize(best->art, scaled(best->art.width()), scaled(best->art.height()),

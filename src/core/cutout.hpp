@@ -19,6 +19,9 @@ Image removePlainBackground(const Image& image, int tolerance = 45);
 // Keeps only the largest connected solid part.
 void keepLargestPart(Image& image);
 
+// Brings back see-through areas that the subject fully surrounds, such as dark windows.
+void fillHoles(Image& cutout, const Image& original);
+
 // Shrinks the solid area, removing pixels that mixed with the background.
 void trimEdge(Image& image, int pixels);
 

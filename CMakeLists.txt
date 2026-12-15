@@ -50,11 +50,22 @@ add_executable(isotool src/tool/main.cpp cmake/utf8.manifest)
 target_link_libraries(isotool PRIVATE iso_pipeline)
 copy_onnxruntime(isotool)
 
+add_library(iso_project STATIC src/project/project.cpp)
+target_link_libraries(iso_project PUBLIC iso_core PRIVATE nlohmann_json::nlohmann_json)
+
+find_package(SDL3 CONFIG REQUIRED)
+find_package(imgui CONFIG REQUIRED)
+add_executable(projekt_ai WIN32
+  src/app/app.cpp src/app/create.cpp src/app/main.cpp src/app/ui.cpp cmake/utf8.manifest)
+target_link_libraries(projekt_ai PRIVATE
+  iso_pipeline iso_project nlohmann_json::nlohmann_json imgui::imgui SDL3::SDL3)
+copy_onnxruntime(projekt_ai)
+
 include(CTest)
 if(BUILD_TESTING)
   find_package(Catch2 3 CONFIG REQUIRED)
   add_executable(core_tests tests/core_tests.cpp cmake/utf8.manifest)
-  target_link_libraries(core_tests PRIVATE iso_core Catch2::Catch2WithMain)
+  target_link_libraries(core_tests PRIVATE iso_core iso_project Catch2::Catch2WithMain)
   include(Catch)
   catch_discover_tests(core_tests)
 endif()

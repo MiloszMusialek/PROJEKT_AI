@@ -19,6 +19,7 @@ int usage() {
                  "isotool sprite <transparent image> <out.png> <height px> <colours>\n"
                  "isotool building <front view> <out.png> <door x> <door y> <door width> <door height> "
                  "<reference size> <door size> <depth> <left|right> [tile width]\n"
+                 "isotool level <cutout> <out.png>\n"
                  "isotool straighten <image> <out.png> [side] [vertical]\n"
                  "isotool ground <transparent image>\n"
                  "isotool restore <art> <original> <out.png> <radius px> <texture 0-1>\n";
@@ -77,6 +78,11 @@ int main(int argc, char** argv) {
                       << static_cast<double>(result.plan.sideWidth) / result.plan.frontWidth << ", front "
                       << result.plan.frontWidth << " px, anchor " << result.anchorX << "," << result.anchorY
                       << (result.warning.empty() ? "" : "\nWarning: " + result.warning) << "\n";
+            return 0;
+        }
+        if (command == "level" && argc == 4) {
+            const iso::Image image = iso::loadImage(argv[2]);
+            iso::savePng(iso::levelGround(image, iso::measureGround(image)), argv[3]);
             return 0;
         }
         if (command == "straighten" && argc >= 4 && argc <= 6) {

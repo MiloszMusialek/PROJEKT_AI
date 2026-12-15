@@ -4,17 +4,33 @@ A Windows desktop app that turns sketches and reference images into 2:1 isometri
 pixel art sprites: characters, buildings, world objects and ground tiles.
 There is no prompting: the reference image is the concept.
 
-**Status:** early development. The geometry code works; there is no user interface yet.
+**Status:** early development. Buildings and ground tiles work from start to finish.
+Characters and world objects come next.
 
 ## Build
 
 Needs Visual Studio 2022 C++ build tools, CMake 3.25+ and vcpkg, with `VCPKG_ROOT` set.
 
+Not in this repository, because of their size:
+
+- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) CUDA build in `runtime/sdcpp`
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) win-x64 in `runtime/onnxruntime`
+- BiRefNet lite (ONNX) in `models/birefnet`
+- Qwen-Image-Edit 2511 with its text encoder, VAE, 4-step Lightning LoRA and multiple-angles LoRA
+
+Copy `settings.example.json` to `settings.json` and fill in the model paths.
+
     cmake --preset default
     cmake --build --preset default
     ctest --preset default
 
-## Try it
+## Run
+
+    build\Release\projekt_ai.exe
+
+## Command line
+
+    isotool building <front view> <out.png> <door x y width height> <reference size> <door size> <depth> <left|right> [tile width]
 
     isotool tile <texture> <out.png> <32|64>
     isotool facade <front view> <out.png> <left|right> <door height px> <reference size> <door size>
@@ -27,5 +43,8 @@ Example: a door 100 px tall in the photo, a 64 px character and a 1.3x door:
 ## Layout
 
 - `src/core`: projection, scaling, tiles and pixel art conversion. No UI or AI code.
-- `src/tool`: command line access to the core.
+- `src/pipeline`: the AI side: background removal, Qwen and the building recipe.
+- `src/project`: project folders, sprite library and export.
+- `src/app`: the desktop app.
+- `src/tool`: command line access for testing.
 - `tests`: unit tests.

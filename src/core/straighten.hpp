@@ -35,4 +35,8 @@ double measureWallHeight(const Image& cutout, const GroundFit& ground);
 // Height of a front view at the matching place.
 double frontViewHeight(const Image& cutout);
 
+// Slides the columns of a cut-out up or down so both ground lines become exactly 2:1.
+// Vertical lines stay vertical. Meant for the last few degrees only.
+Image levelGround(const Image& cutout, const GroundFit& fit);
+
 }  // namespace iso
