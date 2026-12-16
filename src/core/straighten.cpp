@@ -535,10 +535,11 @@ GroundFit measureGround(const Image& cutout) {
 
 namespace {
 
-// Median over the columns from 4% to 12% of the width.
-double medianSpan(const Image& image, int from, int width, bool isometric) {
+// Height of the first quarter of the front. The highest fifth is left out, so a pinnacle does
+// not count, while a tower that stands a little inside the edge does.
+double typicalSpan(const Image& image, int from, int width, bool isometric) {
     std::vector<double> spans;
-    for (int dx = width * 4 / 100; dx <= width * 12 / 100; ++dx) {
+    for (int dx = width * 2 / 100; dx <= width * 25 / 100; ++dx) {
         const int x = from + dx;
         int top = -1, low = -1;
         for (int y = 0; y < image.height(); ++y)
@@ -550,17 +551,18 @@ double medianSpan(const Image& image, int from, int width, bool isometric) {
         if (top >= 0) spans.push_back(low - top + 1 - (isometric ? dx : 0));
     }
     if (spans.empty()) return 0;
-    std::nth_element(spans.begin(), spans.begin() + static_cast<std::ptrdiff_t>(spans.size() / 2), spans.end());
-    return spans[spans.size() / 2];
+    const std::size_t at = spans.size() * 8 / 10;
+    std::nth_element(spans.begin(), spans.begin() + static_cast<std::ptrdiff_t>(at), spans.end());
+    return spans[at];
 }
 
 }  // namespace
 
 double measureWallHeight(const Image& cutout, const GroundFit& ground) {
-    return medianSpan(cutout, ground.cornerX - ground.frontWidth, ground.frontWidth, true);
+    return typicalSpan(cutout, ground.cornerX - ground.frontWidth, ground.frontWidth, true);
 }
 
-double frontViewHeight(const Image& cutout) { return medianSpan(cutout, 0, cutout.width(), false); }
+double frontViewHeight(const Image& cutout) { return typicalSpan(cutout, 0, cutout.width(), false); }
 
 WallLight measureWallLight(const Image& cutout, const GroundFit& ground) {
     // The lower part of the walls: above it, roofs and setbacks begin.

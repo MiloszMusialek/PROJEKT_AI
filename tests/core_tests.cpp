@@ -374,3 +374,16 @@ TEST_CASE("character directions share their size, foot line and palette") {
     views[3] = Image(10, 10);
     CHECK_THROWS(makeCharacterSheet(views, 64, 16));
 }
+
+TEST_CASE("building height is read at a tower, not at the low part beside it") {
+    // A front view with a low buttress at the edge, then a tower with a pinnacle.
+    Image front(400, 600);
+    const auto fill = [&](int x0, int x1, int top) {
+        for (int y = top; y < 600; ++y)
+            for (int x = x0; x < x1; ++x) front.at(x, y) = {150, 120, 90, 255};
+    };
+    fill(0, 20, 400);
+    fill(20, 400, 100);
+    fill(40, 50, 20);
+    CHECK(frontViewHeight(front) == Catch::Approx(500).margin(1));
+}

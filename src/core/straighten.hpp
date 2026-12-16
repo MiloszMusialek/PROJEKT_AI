@@ -30,7 +30,7 @@ inline constexpr double kGroundCorner = 126.8699;
 
 GroundFit measureGround(const Image& cutout);
 
-// Height of the front wall near its left end, for a flat-roofed straightened building.
+// Height of the left part of the front wall, for a straightened building.
 double measureWallHeight(const Image& cutout, const GroundFit& ground);
 // Height of a front view at the matching place.
 double frontViewHeight(const Image& cutout);
