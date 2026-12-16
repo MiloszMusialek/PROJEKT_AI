@@ -5,6 +5,8 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
+#include "core/character_sheet.hpp"
+
 namespace iso {
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -27,7 +29,8 @@ void writeText(const fs::path& path, const std::string& text) {
 
 json describe(const Sprite& s) {
     return {{"id", s.id},         {"name", s.name},       {"type", typeName(s.type)}, {"width", s.width},
-            {"height", s.height}, {"anchorX", s.anchorX}, {"anchorY", s.anchorY}};
+            {"height", s.height}, {"anchorX", s.anchorX}, {"anchorY", s.anchorY},
+            {"frames", s.frames}};
 }
 
 SpriteType typeFrom(const std::string& name) {
@@ -100,6 +103,8 @@ Project Project::open(const fs::path& folder) {
             s.height = item.at("height").get<int>();
             s.anchorX = item.at("anchorX").get<int>();
             s.anchorY = item.at("anchorY").get<int>();
+            s.frames = item.value("frames", 1);
+            if (s.frames < 1) throw std::runtime_error("The project file contains an invalid frame count.");
             s.settings = item.value("settings", json::object()).dump();
             if (fileNameFor(s.id) != s.id) throw std::runtime_error("The project file contains an invalid id.");
             project.sprites_.push_back(std::move(s));
@@ -134,7 +139,8 @@ void Project::add(Sprite sprite, const Image& image, const Image& reference) {
                std::any_of(sprites_.begin(), sprites_.end(), [&](const Sprite& s) { return s.id == sprite.id; });
     };
     for (int i = 2; taken(); ++i) sprite.id = base + "_" + std::to_string(i);
-    sprite.width = image.width();
+    if (sprite.frames < 1 || image.width() % sprite.frames) throw std::runtime_error("The frames do not fit this image.");
+    sprite.width = image.width() / sprite.frames;
     sprite.height = image.height();
     savePng(image, spritePath(sprite).string());
     savePng(reference, (folder_ / "references" / (sprite.id + ".png")).string());
@@ -166,6 +172,7 @@ void Project::exportAll(const fs::path& target) const {
         fs::create_directories(target / folder);
         fs::copy_file(spritePath(s), target / folder / (s.id + ".png"), fs::copy_options::overwrite_existing);
         json item = describe(s);
+        if (s.type == SpriteType::Character && s.frames == kDirections) item["directions"] = kDirectionNames;
         item["file"] = folder + "/" + s.id + ".png";
         list.push_back(std::move(item));
     }

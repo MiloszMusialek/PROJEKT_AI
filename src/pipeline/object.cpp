@@ -2,62 +2,17 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 
 #include "core/pixelizer.hpp"
 #include "core/straighten.hpp"
+#include "pipeline/backdrop.hpp"
 #include "pipeline/background.hpp"
 #include "pipeline/image_model.hpp"
 
 namespace iso {
 namespace {
-
-// Gaps in an object are found by the backdrop's colour, so it must not occur in the object.
-struct Backdrop {
-    Rgba color;
-    const char* name;
-};
-constexpr Backdrop kBackdrops[] = {{{200, 200, 200, 255}, "light grey"},
-                                   {{60, 110, 240, 255}, "bright blue"},
-                                   {{240, 60, 220, 255}, "bright pink"}};
-
-// Vivid backdrops are recognised by hue, so shaded places count as well.
-bool isBackdrop(Rgba p, Rgba backdrop) {
-    const auto split = [](Rgba c, double (&out)[3]) {
-        const double mean = (c.r + c.g + c.b) / 3.0;
-        out[0] = c.r - mean;
-        out[1] = c.g - mean;
-        out[2] = c.b - mean;
-        return std::sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
-    };
-    double a[3], b[3];
-    const double strength = split(p, a), vivid = split(backdrop, b);
-    if (vivid < 60) return colorDistance(p, backdrop) <= 36;
-    return strength > 0.45 * vivid && a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 0.95 * strength * vivid;
-}
-
-const Backdrop& pickBackdrop(const Image& cutout) {
-    const Backdrop* best = nullptr;
-    double least = 0;
-    for (const Backdrop& b : kBackdrops) {
-        double matching = 0, solid = 1;
-        for (Rgba p : cutout.pixels()) {
-            if (p.a < 128) continue;
-            ++solid;
-            // Light changes when an object is turned, so no grey or white object can stand on grey.
-            const bool neutral = std::max({p.r, p.g, p.b}) - std::min({p.r, p.g, p.b}) < 30 && p.g > 100;
-            matching += isBackdrop(p, b.color) || (&b == &kBackdrops[0] && neutral);
-        }
-        if (matching < 0.05 * solid) return b;
-        if (!best || matching < least) {
-            best = &b;
-            least = matching;
-        }
-    }
-    return *best;
-}
 
 // As with buildings, Qwen looks down too steeply. A taller object evens that out.
 constexpr double kTaller = 1.3;
@@ -76,57 +31,9 @@ const char* const kRedraw =
     "three-dimensional, softly lit from the upper left. Large visible square pixels, flat clusters of colour, "
     "small palette, thin dark outlines. Plain ";
 
-// Fits the cut-out into a square picture with room around it.
-Image framed(const Image& cutout, double fill, Rgba background) {
-    const double s = fill * kCanvas / std::max(cutout.width(), cutout.height());
-    const int w = std::max(1, static_cast<int>(std::lround(cutout.width() * s)));
-    const int h = std::max(1, static_cast<int>(std::lround(cutout.height() * s)));
-    const Image small = resizeArea(cutout, w, h);
-    Image out(kCanvas, kCanvas, background);
-    const int ox = (kCanvas - w) / 2, oy = (kCanvas - h) / 2;
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-            if (small.at(x, y).a >= 128) {
-                out.at(x + ox, y + oy) = small.at(x, y);
-                out.at(x + ox, y + oy).a = 255;
-            }
-    return out;
-}
-
-// Objects can have gaps, such as between branches, so enclosed background goes too.
-// The subject finder tells a cast shadow from the object.
-Image withoutBackdrop(const Settings& settings, const Image& image) {
-    Image out = removePlainBackground(image);
-    const Rgba color = borderColor(image);
-    clearGaps(out, [&](Rgba p) { return isBackdrop(p, color); }, 24);
-    const Image subject = cutOutSubject(settings, image, false);
-    for (int y = 0; y < out.height(); ++y)
-        for (int x = 0; x < out.width(); ++x)
-            if (subject.at(x, y).a < 128) out.at(x, y) = {};
-    keepLargestPart(out);
-    trimEdge(out, 1);
-    keepLargestPart(out);
-    return out;
-}
-
 Image cutGenerated(const Settings& settings, const Image& image) {
     const Image out = withoutBackdrop(settings, image);
     return crop(out, contentBox(out));
-}
-
-// True when the picture is opaque and has one colour all around its border.
-bool hasPlainBackground(const Image& image) {
-    const Rgba typical = borderColor(image);
-    int near = 0, all = 0;
-    const auto look = [&](int x, int y) {
-        const Rgba p = image.at(x, y);
-        ++all;
-        near += p.a == 255 &&
-                std::abs(p.r - typical.r) + std::abs(p.g - typical.g) + std::abs(p.b - typical.b) < 30;
-    };
-    for (int x = 0; x < image.width(); ++x) look(x, 0), look(x, image.height() - 1);
-    for (int y = 0; y < image.height(); ++y) look(0, y), look(image.width() - 1, y);
-    return near > 0.95 * all;
 }
 
 // How high the object reaches above the ground corner nearest to the viewer.
@@ -198,7 +105,7 @@ ObjectResult generateObject(const Settings& settings, const ObjectRequest& reque
     const Backdrop& backdrop = pickBackdrop(cut);
     const std::string ending = std::string(backdrop.name) + " background.";
     const Image reference =
-        framed(resizeArea(drawn, drawn.width(), static_cast<int>(std::lround(drawn.height() * kTaller))), 0.8,
+        framed(resizeArea(drawn, drawn.width(), static_cast<int>(std::lround(drawn.height() * kTaller))), kCanvas, kCanvas, 0.8,
                plain ? borderColor(request.front) : backdrop.color);
 
     std::optional<Image> best;
@@ -235,7 +142,7 @@ ObjectResult generateObject(const Settings& settings, const ObjectRequest& reque
 
     job.step("Drawing the pixel art", 0.6);
     EditRequest redraw;
-    redraw.reference = framed(*best, 0.9, backdrop.color);
+    redraw.reference = framed(*best, kCanvas, kCanvas, 0.9, backdrop.color);
     redraw.instruction = kRedraw + ending;
     redraw.seed = request.seed;
     const Image art = withoutBackdrop(settings, editImage(settings, redraw, job));

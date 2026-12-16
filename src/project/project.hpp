@@ -14,7 +14,8 @@ struct Sprite {
     std::string id;         // also the file name, unique in the project
     std::string name;
     SpriteType type = SpriteType::Building;
-    int width = 0, height = 0;
+    int width = 0, height = 0;     // of one frame
+    int frames = 1;                // 8 for characters: one per direction, side by side
     int anchorX = 0, anchorY = 0;  // point that stands on the ground
     std::string settings;   // JSON text with the options it was made with
 };

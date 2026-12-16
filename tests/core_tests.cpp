@@ -3,11 +3,14 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
 #include <tuple>
 #include <vector>
 
+#include "core/character_sheet.hpp"
 #include "core/cutout.hpp"
 #include "core/pixelizer.hpp"
 #include "core/projection.hpp"
@@ -250,6 +253,20 @@ TEST_CASE("projects reload unchanged and export") {
     const fs::path gone = project.spritePath(first);
     project.remove(first.id);
     CHECK((!fs::exists(gone) && Project::open(root / "p").sprites().size() == 1));
+    Sprite hero;
+    hero.name = "Hero";
+    hero.type = SpriteType::Character;
+    hero.frames = kDirections;
+    CHECK_THROWS(project.add(hero, Image(33 * 8 + 1, 32), picture));
+    project.add(hero, Image(32 * 8, 32, {1, 2, 3, 255}), picture);
+    const Project again = Project::open(root / "p");
+    CHECK((again.sprites().back().frames == 8 && again.sprites().back().width == 32));
+    again.exportAll(root / "out2");
+    CHECK(loadImage((root / "out2" / "characters" / "Hero.png").string()).width() == 32 * 8);
+    std::ifstream list(root / "out2" / "sprites.json");
+    const std::string text{std::istreambuf_iterator<char>(list), {}};
+    list.close();
+    CHECK(text.find("\"southwest\"") != std::string::npos);
     fs::remove_all(root);
 }
 
@@ -311,4 +328,49 @@ TEST_CASE("wall light is measured on both sides of the corner") {
     const Image other = mirrored(cut);
     const WallLight flipped = measureWallLight(other, measureGround(other));
     CHECK(flipped.right == Catch::Approx(light.left).margin(0.03));
+}
+
+TEST_CASE("character directions share their size, foot line and palette") {
+    DirectionViews views;
+    for (std::size_t i = 0; i < views.size(); ++i) {
+        // The same figure, drawn larger or smaller and with one arm stretched out.
+        const int size = 200 + 20 * static_cast<int>(i);
+        Image view(size, size * 2);
+        for (int y = 0; y < view.height(); ++y)
+            for (int x = size / 4; x < size * 3 / 4; ++x)
+                view.at(x, y) = {static_cast<std::uint8_t>(y * 255 / view.height()), 90, 60, 255};
+        for (int y = size / 2; y < size * 3 / 5; ++y)
+            for (int x = 0; x < size / 2; ++x) view.at(x, y) = {200, 160, 130, 255};
+        // One direction has a thin blade below the feet, which must not make the body smaller.
+        if (i == 7) {
+            Image blade(size, view.height() + size / 5);
+            for (int y = 0; y < view.height(); ++y)
+                for (int x = 0; x < size; ++x) blade.at(x, y) = view.at(x, y);
+            for (int y = view.height(); y < blade.height(); ++y)
+                for (int x = size / 2; x < size / 2 + 6; ++x) blade.at(x, y) = {200, 200, 200, 255};
+            view = blade;
+        }
+        views[i] = view;
+    }
+    for (int canvas : {32, 64}) {
+        const CharacterSheet sheet = makeCharacterSheet(views, canvas, 16);
+        REQUIRE((sheet.image.width() == canvas * 8 && sheet.image.height() == canvas));
+        std::set<std::tuple<int, int, int>> colors;
+        for (int i = 0; i < 8; ++i) {
+            const Image frame = crop(sheet.image, {i * canvas, 0, canvas, canvas});
+            const Box box = contentBox(frame);
+            CHECK(std::abs(box.y - 1) <= 1);
+            if (i < 7) CHECK(box.y + box.height == sheet.anchorY + 1);
+            CHECK(box.y + box.height < canvas);
+            CHECK((box.x >= 1 && box.x + box.width < canvas));
+            CHECK(frame.at(sheet.anchorX, sheet.anchorY).a == 255);
+            for (Rgba p : frame.pixels()) {
+                CHECK((p.a == 0 || p.a == 255));
+                if (p.a) colors.insert({p.r, p.g, p.b});
+            }
+        }
+        CHECK(colors.size() <= 16);
+    }
+    views[3] = Image(10, 10);
+    CHECK_THROWS(makeCharacterSheet(views, 64, 16));
 }

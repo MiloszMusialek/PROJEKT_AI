@@ -9,6 +9,7 @@
 #include "core/straighten.hpp"
 #include "core/tiles.hpp"
 #include "pipeline/building.hpp"
+#include "pipeline/character.hpp"
 #include "pipeline/object.hpp"
 
 namespace {
@@ -21,6 +22,8 @@ int usage() {
                  "isotool building <front view> <out.png> <door x> <door y> <door width> <door height> "
                  "<reference size> <door size> <depth> <left|right> [tile width]\n"
                  "isotool object <front view> <out.png> <reference size> <height> <round|left|right>\n"
+                 "isotool character <front view> <out.png> <32|64> [folder for the large views]\n"
+                 "isotool sheet <folder with the large views> <out.png> <32|64>\n"
                  "isotool level <cutout> <out.png>\n"
                  "isotool straighten <image> <out.png> [side] [vertical]\n"
                  "isotool ground <transparent image>\n"
@@ -98,6 +101,31 @@ int main(int argc, char** argv) {
             iso::savePng(result.sprite, argv[3]);
             std::cout << result.sprite.width() << "x" << result.sprite.height() << ", anchor " << result.anchorX
                       << "," << result.anchorY << " " << result.warning << "\n";
+            return 0;
+        }
+        if (command == "character" && (argc == 5 || argc == 6)) {
+            iso::CharacterRequest request;
+            request.front = iso::loadImage(argv[2]);
+            request.canvas = std::stoi(argv[4]);
+            if (request.canvas != 32 && request.canvas != 64) return usage();
+            iso::Job job;
+            job.report = [](const std::string& step, double f) {
+                std::cout << static_cast<int>(f * 100) << "% " << step << std::endl;
+            };
+            const iso::CharacterResult result = iso::generateCharacter(iso::loadSettings(), request, job);
+            iso::savePng(result.sheet.image, argv[3]);
+            std::cout << "anchor " << result.sheet.anchorX << "," << result.sheet.anchorY << "\n";
+            if (argc == 6)
+                for (std::size_t i = 0; i < result.views.size(); ++i)
+                    iso::savePng(result.views[i], std::string(argv[5]) + "/" + iso::kDirectionNames[i] + ".png");
+            return 0;
+        }
+        if (command == "sheet" && argc == 5) {
+            iso::DirectionViews views;
+            for (std::size_t i = 0; i < views.size(); ++i)
+                views[i] = iso::loadImage(std::string(argv[2]) + "/" + iso::kDirectionNames[i] + ".png");
+            const int canvas = std::stoi(argv[4]);
+            iso::savePng(iso::makeCharacterSheet(views, canvas, canvas >= 64 ? 32 : 20).image, argv[3]);
             return 0;
         }
         if (command == "level" && argc == 4) {

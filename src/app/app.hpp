@@ -10,6 +10,7 @@
 #include "app/task.hpp"
 #include "app/ui.hpp"
 #include "pipeline/building.hpp"
+#include "pipeline/character.hpp"
 #include "pipeline/object.hpp"
 #include "project/project.hpp"
 
@@ -23,13 +24,15 @@ public:
     void openProject(const std::string& folder);
 
 private:
-    enum class Screen { Start, Library, Building, Object, Tile };
+    enum class Screen { Start, Library, Character, Building, Object, Tile };
     enum class Pick { Reference, ProjectFolder, NewLocation, ExportFolder, ExportSprite };
 
     void startScreen();
     void libraryScreen();
     void detailPanel();
-    void generatedScreen();  // buildings and world objects
+    void generatedScreen();  // everything except ground tiles
+    void characterControls();
+    void directionsView(ImVec2 size);
     void buildingControls();
     void objectControls();
     void generateControls(bool ready);
@@ -45,6 +48,7 @@ private:
     void picked(Pick what, const std::string& path);
     void loadReference(const std::string& path);
     void generate();
+    void redoDirection();
     void saveResult();
     void beginCreate(Screen screen);
     void leaveCreate();
@@ -72,6 +76,7 @@ private:
         Image sprite;
         int anchorX = 0, anchorY = 0;
         std::string warning;
+        DirectionViews views;  // only for characters
     };
 
     Screen screen_ = Screen::Start;
@@ -101,6 +106,9 @@ private:
     ImVec2 dragStart_{};
     ObjectRequest object_;
     float height_ = 1;
+    CharacterRequest character_;
+    int direction_ = 0;     // selected in the result
+    std::string duration_;  // how long the running work takes
     int shape_ = 0;
     std::optional<Made> result_;
     Image tile_;

@@ -11,6 +11,7 @@ endif()
 find_package(Stb REQUIRED)
 
 add_library(iso_core STATIC
+  src/core/character_sheet.cpp
   src/core/color.cpp
   src/core/cutout.cpp
   src/core/image.cpp
@@ -28,8 +29,10 @@ if(NOT ORT_DIR)
   message(FATAL_ERROR "Unpack the ONNX Runtime win-x64 release into runtime/onnxruntime.")
 endif()
 add_library(iso_pipeline STATIC
+  src/pipeline/backdrop.cpp
   src/pipeline/background.cpp
   src/pipeline/building.cpp
+  src/pipeline/character.cpp
   src/pipeline/image_model.cpp
   src/pipeline/object.cpp
   src/pipeline/settings.cpp)

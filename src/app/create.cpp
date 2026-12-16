@@ -33,7 +33,27 @@ bool App::header(const char* title) {
 void App::beginCreate(Screen screen) {
     screen_ = screen;
     selected_.clear();
-    spriteName_ = screen == Screen::Building ? "Building" : screen == Screen::Object ? "World object" : "Ground tile";
+    struct Kind {
+        const char *name, *key, *tip;
+    };
+    const Kind kind =
+        screen == Screen::Character
+            ? Kind{"Character", "character",
+                   "For the best result, use a front view, or one that is tilted slightly, with the full body visible "
+                   "from head to feet. A plain background helps. Keep the arms a little away from the body."}
+        : screen == Screen::Building
+            ? Kind{"Building", "building",
+                   "For the best result, use a straight front view with the whole building visible. A plain "
+                   "background helps. Photos taken from an angle give worse sprites."}
+        : screen == Screen::Object
+            ? Kind{"World object", "object",
+                   "For the best result, use a front view of one complete object on a plain background. Choose "
+                   "Round for things like barrels and trees, and Square for things with straight edges, like "
+                   "crates and stalls."}
+            : Kind{"Ground tile", "tile",
+                   "For the best result, use a flat texture seen straight from above, without perspective or "
+                   "strong shadows."};
+    spriteName_ = kind.name;
     reference_ = cut_ = tile_ = Image();
     referenceTexture_ = ui::Texture();
     resultTexture_ = ui::Texture();
@@ -41,6 +61,9 @@ void App::beginCreate(Screen screen) {
     content_ = {};
     request_ = {};
     object_ = {};
+    character_ = {};
+    character_.canvas = project_->referenceSize();
+    direction_ = 0;
     height_ = 1;
     shape_ = 0;
     doorSize_ = 1.3f;
@@ -49,17 +72,8 @@ void App::beginCreate(Screen screen) {
     tileChoice_ = project_->tileWidth() == 64 ? 1 : 0;
     dragging_ = false;
     result_.reset();
-    const std::string key = screen == Screen::Building ? "building" : screen == Screen::Object ? "object" : "tile";
-    if (tipsSeen_.insert(key).second) {
-        tip_ = screen == Screen::Building
-                   ? "For the best result, use a straight front view with the whole building visible. A plain "
-                     "background helps. Photos taken from an angle give worse sprites."
-               : screen == Screen::Object
-                   ? "For the best result, use a front view of one complete object on a plain background. Choose "
-                     "Round for things like barrels and trees, and Square for things with straight edges, like "
-                     "crates and stalls."
-                   : "For the best result, use a flat texture seen straight from above, without perspective or "
-                     "strong shadows.";
+    if (tipsSeen_.insert(kind.key).second) {
+        tip_ = kind.tip;
         saveMemory();
     }
 }
@@ -280,7 +294,7 @@ void App::objectControls() {
 
 void App::progress() {
     ImGui::ProgressBar(static_cast<float>(task_.fraction()), {-1, 8}, "");
-    ui::muted(task_.cancelling() ? "Stopping..." : task_.step() + ". This takes 2 to 3 minutes.");
+    ui::muted(task_.cancelling() ? "Stopping..." : task_.step() + ". " + duration_);
     if (ui::button("Cancel", {-1, 0}, !task_.cancelling())) task_.requestCancel();
 }
 
@@ -294,6 +308,7 @@ void App::generateControls(bool ready) {
 }
 
 void App::generate() {
+    duration_ = screen_ == Screen::Character ? "This takes about 7 minutes." : "This takes 2 to 3 minutes.";
     const auto made = std::make_shared<Made>();
     const auto finish = [this, made](const std::string& error) {
         if (!error.empty()) {
@@ -303,13 +318,25 @@ void App::generate() {
         result_ = std::move(*made);
         resultTexture_ = ui::Texture(renderer_, result_->sprite);
     };
+    if (screen_ == Screen::Character) {
+        CharacterRequest request = character_;
+        request.front = reference_;
+        task_.start(
+            [made, request = std::move(request)](const Job& job) {
+                CharacterResult r = generateCharacter(loadSettings(), request, job);
+                *made = {std::move(r.sheet.image), r.sheet.anchorX, r.sheet.anchorY, "",
+                         std::move(r.views)};
+            },
+            finish);
+        return;
+    }
     if (screen_ == Screen::Object) {
         ObjectRequest request = object_;
         request.front = reference_;
         task_.start(
             [made, request = std::move(request)](const Job& job) {
                 ObjectResult r = generateObject(loadSettings(), request, job);
-                *made = {std::move(r.sprite), r.anchorX, r.anchorY, r.warning};
+                *made = {std::move(r.sprite), r.anchorX, r.anchorY, r.warning, {}};
             },
             finish);
         return;
@@ -319,9 +346,32 @@ void App::generate() {
     task_.start(
         [made, request = std::move(request)](const Job& job) {
             BuildingResult r = generateBuilding(loadSettings(), request, job);
-            *made = {std::move(r.sprite), r.anchorX, r.anchorY, r.warning};
+            *made = {std::move(r.sprite), r.anchorX, r.anchorY, r.warning, {}};
         },
         finish);
+}
+
+void App::redoDirection() {
+    duration_ = "This takes about a minute.";
+    ++character_.seeds[static_cast<std::size_t>(direction_)];
+    CharacterRequest request = character_;
+    request.front = reference_;
+    const auto made = std::make_shared<CharacterResult>();
+    task_.start(
+        [made, request = std::move(request), views = result_->views, direction = direction_](const Job& job) {
+            *made = iso::redoDirection(loadSettings(), request, views, direction, job);
+        },
+        [this, made](const std::string& error) {
+            if (!error.empty()) {
+                if (error != Task::kCancelled) show(error);
+                return;
+            }
+            result_->sprite = std::move(made->sheet.image);
+            result_->anchorX = made->sheet.anchorX;
+            result_->anchorY = made->sheet.anchorY;
+            result_->views = std::move(made->views);
+            resultTexture_ = ui::Texture(renderer_, result_->sprite);
+        });
 }
 
 void App::saveResult() {
@@ -331,7 +381,11 @@ void App::saveResult() {
         sprite.anchorX = result_->anchorX;
         sprite.anchorY = result_->anchorY;
         const char* facing = facing_ ? "right" : "left";
-        if (screen_ == Screen::Object) {
+        if (screen_ == Screen::Character) {
+            sprite.type = SpriteType::Character;
+            sprite.frames = kDirections;
+            sprite.settings = nlohmann::json{{"seeds", character_.seeds}}.dump();
+        } else if (screen_ == Screen::Object) {
             sprite.type = SpriteType::Object;
             sprite.settings = nlohmann::json{{"height", object_.height},
                                              {"shape", shape_ ? "square" : "round"},
@@ -358,10 +412,14 @@ void App::resultControls() {
     ui::label("Name");
     ui::input("##sprite", spriteName_, -1);
     ImGui::BeginDisabled(task_.running());
-    ui::muted(std::to_string(result_->sprite.width()) + " x " + std::to_string(result_->sprite.height()) + " px");
+    const bool character = screen_ == Screen::Character;
+    const int frames = character ? kDirections : 1;
+    ui::muted(std::to_string(result_->sprite.width() / frames) + " x " + std::to_string(result_->sprite.height()) +
+              " px" + (character ? ", 8 directions" : ""));
     if (!result_->warning.empty()) ui::warning(result_->warning);
     const bool save = ui::primaryButton("Save to project", {-1, 44}, !spriteName_.empty());
-    const bool again = ui::button("Try again", {-1, 0});
+    const bool redo = character && ui::button("Redo selected direction", {-1, 0});
+    const bool again = ui::button(character ? "Redo all directions" : "Try again", {-1, 0});
     ImGui::EndDisabled();
     if (task_.running()) {
         progress();
@@ -370,18 +428,62 @@ void App::resultControls() {
     } else if (again) {
         ++request_.seed;
         ++object_.seed;
+        for (int& seed : character_.seeds) ++seed;
         generate();
-    } else if (ui::button("Change settings", {-1, 0})) {
+    } else if (redo) {
+        redoDirection();
+    } else if (ui::button(character ? "Change image" : "Change settings", {-1, 0})) {
         result_.reset();
     }
 }
 
+void App::characterControls() {
+    ui::label("Name");
+    ui::input("##sprite", spriteName_, -1);
+    ui::label("Size");
+    const std::string side = std::to_string(character_.canvas);
+    ui::muted(side + " x " + side + " px in 8 directions, set by the project.");
+    ImGui::Dummy({0, 8});
+    generateControls(!content_.empty());
+}
+
+// Every direction at the side it looks to, with the turning character in the middle.
+void App::directionsView(ImVec2 size) {
+    static constexpr int kCompass[3][3] = {{3, 4, 5}, {2, -1, 6}, {1, 0, 7}};
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(from, {from.x + size.x, from.y + size.y}, color(45), 4);
+    const float gap = 8, cell = std::floor((std::min(size.x, size.y) - 4 * gap) / 3);
+    const float all = 3 * cell + 2 * gap;
+    const ImVec2 start{std::floor(from.x + (size.x - all) / 2), std::floor(from.y + (size.y - all) / 2)};
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col) {
+            const int direction = kCompass[row][col];
+            const ImVec2 a{start.x + static_cast<float>(col) * (cell + gap), start.y + static_cast<float>(row) * (cell + gap)};
+            const ImVec2 b{a.x + cell, a.y + cell};
+            if (direction >= 0) {
+                ImGui::PushID(direction);
+                ImGui::SetCursorScreenPos(a);
+                if (ImGui::InvisibleButton("direction", {cell, cell}) && !task_.running()) direction_ = direction;
+                draw->AddRectFilled(a, b, color(ImGui::IsItemHovered() ? 75 : 62), 4);
+                if (direction == direction_) draw->AddRect(a, b, color(225), 4.0f, 2.0f);
+                ImGui::PopID();
+            }
+            ui::drawFitted(draw, resultTexture_, {a.x + 4, a.y + 4}, {b.x - 4, b.y - 4}, true,
+                           direction >= 0 ? direction : ui::turning(kDirections), kDirections);
+        }
+    ImGui::SetCursorScreenPos(from);
+    ImGui::Dummy(size);
+}
+
 void App::generatedScreen() {
-    const bool object = screen_ == Screen::Object;
-    const bool back = header(object ? "New world object" : "New building");
+    const bool object = screen_ == Screen::Object, character = screen_ == Screen::Character;
+    const bool back = header(character ? "New character" : object ? "New world object" : "New building");
     const ImVec2 room = ImGui::GetContentRegionAvail();
     const ImVec2 view{room.x - kPanel - 24, room.y};
-    if (result_) {
+    if (result_ && character) {
+        directionsView(view);
+    } else if (result_) {
         const ImVec2 from = ImGui::GetCursorScreenPos(), to{from.x + view.x, from.y + view.y};
         ImGui::GetWindowDrawList()->AddRectFilled(from, to, color(45), 4);
         ui::drawFitted(ImGui::GetWindowDrawList(), resultTexture_, {from.x + 16, from.y + 16}, {to.x - 16, to.y - 16}, true);
@@ -393,6 +495,8 @@ void App::generatedScreen() {
     ImGui::BeginChild("controls", {0, 0});
     if (result_)
         resultControls();
+    else if (character)
+        characterControls();
     else if (object)
         objectControls();
     else

@@ -66,24 +66,30 @@ Texture::Texture(SDL_Renderer* renderer, const Image& image)
     SDL_SetTextureBlendMode(texture_.get(), SDL_BLENDMODE_BLEND);
 }
 
-void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels) {
+void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels, ImVec2 uv0,
+               ImVec2 uv1) {
     const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
     if (hardPixels) draw->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
-    draw->AddImage(texture.id(), from, to);
+    draw->AddImage(texture.id(), from, to, uv0, uv1);
     if (hardPixels) draw->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
 }
 
-Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool crisp) {
+Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool crisp, int frame,
+                  int frames) {
     if (!texture) return {};
-    const float w = static_cast<float>(texture.width()), h = static_cast<float>(texture.height());
+    const float w = static_cast<float>(texture.width()) / static_cast<float>(frames), h = static_cast<float>(texture.height());
     float scale = std::min((to.x - from.x) / w, (to.y - from.y) / h);
     if (crisp && scale > 1) scale = std::floor(scale);
     if (scale <= 0) return {};
     // Skipping pixels makes shrunken art look jagged, so only enlarge with hard edges.
     const ImVec2 origin{std::floor((from.x + to.x - w * scale) / 2), std::floor((from.y + to.y - h * scale) / 2)};
-    drawImage(draw, texture, origin, {origin.x + w * scale, origin.y + h * scale}, crisp && scale >= 1);
+    drawImage(draw, texture, origin, {origin.x + w * scale, origin.y + h * scale}, crisp && scale >= 1,
+              {static_cast<float>(frame) / static_cast<float>(frames), 0},
+              {static_cast<float>(frame + 1) / static_cast<float>(frames), 1});
     return {origin, scale};
 }
+
+int turning(int frames) { return frames > 1 ? static_cast<int>(ImGui::GetTime() * 3) % frames : 0; }
 
 void label(const char* text) {
     ImGui::Dummy({0, 2});

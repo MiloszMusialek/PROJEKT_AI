@@ -79,6 +79,7 @@ void App::frame() {
     switch (screen_) {
         case Screen::Start: startScreen(); break;
         case Screen::Library: libraryScreen(); break;
+        case Screen::Character:
         case Screen::Building:
         case Screen::Object: generatedScreen(); break;
         case Screen::Tile: tileScreen(); break;
@@ -210,14 +211,13 @@ void App::libraryScreen() {
     ImGui::SameLine(0, 24);
     const bool detail = !selected_.empty();
     ImGui::BeginChild("content", {detail ? -340.0f : 0.0f, 0});
+    if (ui::primaryButton("Create character")) beginCreate(Screen::Character);
+    ImGui::SameLine();
     if (ui::primaryButton("Create building")) beginCreate(Screen::Building);
     ImGui::SameLine();
     if (ui::primaryButton("Create ground tile")) beginCreate(Screen::Tile);
     ImGui::SameLine();
     if (ui::primaryButton("Create world object")) beginCreate(Screen::Object);
-    ImGui::SameLine();
-    ui::button("Create character", {0, 0}, false);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Not available yet");
     ImGui::Dummy({0, 6});
 
     constexpr float kCard = 190;
@@ -239,7 +239,8 @@ void App::libraryScreen() {
         if (active) draw->AddRect(at, {at.x + kCard, at.y + kCard}, IM_COL32(225, 225, 225, 255), 4.0f, 2.0f);
         const ui::Texture& texture = thumbnail(sprite);
         if (texture)
-            ui::drawFitted(draw, texture, {at.x + 12, at.y + 12}, {at.x + kCard - 12, at.y + kCard - 12}, true);
+            ui::drawFitted(draw, texture, {at.x + 12, at.y + 12}, {at.x + kCard - 12, at.y + kCard - 12}, true,
+                           0, sprite.frames);
         else
             draw->AddText({at.x + 12, at.y + 12}, IM_COL32(242, 194, 115, 255), "File missing");
         draw->PushClipRect(at, {at.x + kCard, at.y + kCard + 34}, true);
@@ -247,7 +248,7 @@ void App::libraryScreen() {
         draw->PopClipRect();
         ImGui::PopID();
     }
-    if (shown == 0) ui::muted(filter_ ? "Nothing here yet." : "No sprites yet. Create a building, world object or ground tile to start.");
+    if (shown == 0) ui::muted(filter_ ? "Nothing here yet." : "No sprites yet. Choose what to create above.");
     ImGui::EndChild();
     if (detail) {
         ImGui::SameLine(0, 20);
@@ -274,12 +275,13 @@ void App::detailPanel() {
     const float side = ImGui::GetContentRegionAvail().x;
     ImGui::GetWindowDrawList()->AddRectFilled(at, {at.x + side, at.y + side}, IM_COL32(18, 18, 18, 255), 4);
     ui::drawFitted(ImGui::GetWindowDrawList(), thumbnail(sprite), {at.x + 10, at.y + 10},
-                   {at.x + side - 10, at.y + side - 10}, true);
+                   {at.x + side - 10, at.y + side - 10}, true, ui::turning(sprite.frames), sprite.frames);
     ImGui::Dummy({side, side});
     ui::input("##rename", editedName_, -1);
     if (ImGui::IsItemDeactivatedAfterEdit() && !editedName_.empty())
         guarded([&] { project_->rename(sprite.id, editedName_); });
-    ui::muted(std::to_string(sprite.width) + " x " + std::to_string(sprite.height) + " px");
+    ui::muted(std::to_string(sprite.width) + " x " + std::to_string(sprite.height) + " px" +
+              (sprite.frames > 1 ? ", " + std::to_string(sprite.frames) + " directions" : ""));
     if (ui::primaryButton("Export PNG", {-1, 0})) pick(Pick::ExportSprite);
     if (!confirmDelete_) {
         if (ui::button("Delete", {-1, 0})) confirmDelete_ = true;

@@ -29,8 +29,8 @@ void removeSpecks(Image& image, int minSize);
 Image restoreColors(const Image& art, const Image& original, int radius, double texture);
 
 // Shrinking blurs small sprites. This brings back contrast between neighbouring pixels and
-// darkens the pixels along the outside.
-void makeCrisp(Image& image);
+// darkens the pixels along the outside. `outline` is how much of their light those keep.
+void makeCrisp(Image& image, double sharpen = 1.3, double outline = 0.45);
 
 // Resize, limit colours and clean up.
 Image pixelize(const Image& source, int width, int height, const PixelizeOptions& options = {});

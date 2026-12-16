@@ -189,7 +189,7 @@ Image restoreColors(const Image& art, const Image& original, int radius, double 
     return out;
 }
 
-void makeCrisp(Image& image) {
+void makeCrisp(Image& image, double sharpen, double outline) {
     const Image before = image;
     const auto solid = [&](int x, int y) {
         return x >= 0 && y >= 0 && x < before.width() && y < before.height() && before.at(x, y).a >= kSolid;
@@ -207,9 +207,9 @@ void makeCrisp(Image& image) {
                         ++count;
                     }
             double light = here.l;
-            if (count) light += 1.3 * (here.l - sum / count);
+            if (count) light += sharpen * (here.l - sum / count);
             const bool outside = !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1);
-            if (outside) light = std::min(light, 0.45 * here.l + 0.02);
+            if (outside) light = std::min(light, outline * here.l + 0.02);
             here.l = static_cast<float>(std::clamp(light, 0.05, 0.98));
             here.a *= 1.15f;
             here.b *= 1.15f;

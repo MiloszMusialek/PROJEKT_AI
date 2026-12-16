@@ -33,15 +33,21 @@ private:
     int width_ = 0, height_ = 0;
 };
 
-void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels);
+void drawImage(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool hardPixels,
+               ImVec2 uv0 = {0, 0}, ImVec2 uv1 = {1, 1});
 
 // Draws a texture inside a box, centred. Crisp art is scaled by whole numbers when
-// enlarged. Returns the scale that was used and where the image starts.
+// enlarged. Returns the scale that was used and where the image starts. Textures with
+// several frames side by side show one of them.
 struct Placed {
     ImVec2 origin;
     float scale = 1;
 };
-Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool crisp);
+Placed drawFitted(ImDrawList* draw, const Texture& texture, ImVec2 from, ImVec2 to, bool crisp, int frame = 0,
+                  int frames = 1);
+
+// The frame to show now when a character slowly turns around.
+int turning(int frames);
 
 void label(const char* text);       // small grey heading above a control
 void muted(const std::string& text);  // wrapped grey text
